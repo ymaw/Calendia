@@ -2,12 +2,12 @@
 
 - Estado: propuesta técnica para revisión; no implementada.
 - Fecha: 2026-12-18.
-- Alcance: autenticación, sesiones y límites de acceso de CitaMed.
+- Alcance: autenticación, sesiones y límites de acceso de Calendia.
 - Restricción: esta decisión no autoriza cambios en el proyecto Supabase.
 
 ## Contexto
 
-CitaMed debe mantener los turnos privados por usuario. La aplicación está iniciada con Svelte 5 + TypeScript + Vite como SPA. El proyecto Supabase conectado todavía no tiene tablas propias de la aplicación ni migraciones.
+Calendia debe mantener los turnos privados por usuario. La aplicación está iniciada con Svelte 5 + TypeScript + Vite como SPA. El proyecto Supabase conectado todavía no tiene tablas propias de la aplicación ni migraciones.
 
 La autenticación no debe confundirse con autorización: iniciar sesión no habilita por sí solo el acceso a todos los registros. Cada operación sobre datos deberá quedar limitada al propietario en PostgreSQL mediante Row Level Security (RLS).
 
