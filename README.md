@@ -1,4 +1,4 @@
-# CitaMed
+# Calendia
 
 Aplicación privada para organizar y gestionar turnos médicos.
 
