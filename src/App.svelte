@@ -101,6 +101,7 @@
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
       if (event === 'PASSWORD_RECOVERY') {
+        email = nextSession?.user.email ?? email;
         changeMode('update-password');
         notify('Elegí una contraseña nueva para tu cuenta.', 'info');
       }
