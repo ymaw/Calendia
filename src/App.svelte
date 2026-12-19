@@ -331,7 +331,14 @@
 
     if (!navigator.onLine) {
       connectionOnline = false;
-      syncPendingCount = (await offlineAppointments.listPending(ownerUserId).catch(() => [])).length;
+      const pendingOperations = await offlineAppointments.listPending(ownerUserId).catch(() => []);
+      const pendingRows = pendingOperations.map((operation) => operation.payload as Appointment);
+      const pendingIds = new Set(pendingRows.map((row) => row.id));
+      appointments = [
+        ...appointments.filter((row) => !pendingIds.has(row.id)),
+        ...pendingRows
+      ].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      syncPendingCount = pendingOperations.length;
       agendaNotice = 'Estás sin conexión. Mostramos los turnos guardados en este dispositivo.';
       loadingAppointments = false;
       return;
