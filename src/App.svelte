@@ -234,14 +234,6 @@
     return local.toISOString().slice(0, 16);
   }
 
-  function formatAppointmentDate(value: string) {
-    return new Date(value).toLocaleString('es-AR', {
-      weekday: 'long', day: 'numeric', month: 'long',
-      hour: '2-digit', minute: '2-digit',
-      timeZone: 'America/Argentina/Buenos_Aires'
-    });
-  }
-
   let visibleAppointments = $derived.by(() => {
     const now = Date.now();
     return appointments.filter((appointment) => {
