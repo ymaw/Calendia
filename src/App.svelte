@@ -243,7 +243,7 @@
         <h1>Estamos preparando tu espacio.</h1>
         <p class="auth-description">Falta configurar la conexión pública de Calendia con Supabase en las variables de entorno del despliegue.</p>
       </section>
-    {:else if session}
+    {:else if session && mode !== 'update-password'}
       <section class="auth-card signed-in-card">
         <div class="welcome-icon" aria-hidden="true">✓</div>
         <p class="eyebrow">SESIÓN INICIADA</p>
