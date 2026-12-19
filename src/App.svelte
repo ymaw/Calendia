@@ -126,7 +126,8 @@
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      session = nextSession;\n      if (nextSession) void loadAgenda(); else { appointments = []; familyMembers = []; agendaAvailable = true; }
+      session = nextSession;
+      if (nextSession) void loadAgenda(); else { appointments = []; familyMembers = []; agendaAvailable = true; }
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
         changeMode('update-password');
