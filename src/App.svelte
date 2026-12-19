@@ -201,7 +201,7 @@
     if (!supabase || busy) return;
     const ownerUserId = session?.user.id;
     if (ownerUserId) {
-      const pending = await offlineAppointments.listPending(ownerUserId);
+      const pending = await offlineAppointments.listPending(ownerUserId).catch(() => []);
       if (pending.length && !window.confirm(
         `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
       )) return;
@@ -352,9 +352,14 @@
 
       if (error) throw error;
       const rows = (data ?? []) as Appointment[];
-      appointments = rows;
       await Promise.all(rows.map((row) => offlineAppointments.saveAppointment(ownerUserId, row)));
-      syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+      const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+      const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
+      const pendingIds = new Set(localPending.map((row) => row.id));
+      // Una edición pendiente/conflictiva conserva prioridad visual sobre la copia remota.
+      appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      syncPendingCount = pendingOperations.length;
     } catch {
       if (!appointments.length) {
         agendaError = 'No pudimos cargar los turnos. Revisá tu conexión e intentá nuevamente.';
