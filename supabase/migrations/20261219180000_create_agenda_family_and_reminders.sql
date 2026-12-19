@@ -54,6 +54,7 @@ create table public.appointments (
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
   constraint appointments_owner_id_id_key unique (owner_user_id, id),
+  constraint appointments_owner_id_family_key unique (owner_user_id, id, family_member_id),
   constraint appointments_family_member_owner_fkey
     foreign key (owner_user_id, family_member_id)
     references public.family_members (owner_user_id, id)
@@ -124,6 +125,10 @@ create table public.appointment_reminders (
   constraint appointment_reminders_appointment_owner_fkey
     foreign key (owner_user_id, appointment_id)
     references public.appointments (owner_user_id, id)
+    on delete cascade,
+  constraint appointment_reminders_appointment_family_fkey
+    foreign key (owner_user_id, appointment_id, family_member_id)
+    references public.appointments (owner_user_id, id, family_member_id)
     on delete cascade,
   constraint appointment_reminders_family_owner_fkey
     foreign key (owner_user_id, family_member_id)
