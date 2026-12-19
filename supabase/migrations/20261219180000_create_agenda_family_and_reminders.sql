@@ -255,16 +255,16 @@ create policy push_subscriptions_delete_own
 
 -- Las tablas de la cola son exclusivas del proceso servidor.
 -- No se concede acceso a anon/authenticated ni se crea una política cliente.
-revoke all on public.appointment_reminders from anon, authenticated;
+revoke all on public.appointment_reminders from public, anon, authenticated;
 grant all on public.appointment_reminders to service_role;
+
+revoke all on public.family_members, public.appointments,
+  public.notification_preferences, public.push_subscriptions
+  from public, anon, authenticated;
 
 grant select, insert, update, delete
   on public.family_members, public.appointments,
      public.notification_preferences, public.push_subscriptions
   to authenticated;
-
-revoke all on public.family_members, public.appointments,
-  public.notification_preferences, public.push_subscriptions
-  from anon;
 
 commit;
