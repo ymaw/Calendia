@@ -1,0 +1,102 @@
+begin;
+select plan(8);
+
+select ok(
+  (
+    select count(*) = 5
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname in (
+        'family_members', 'appointments', 'notification_preferences',
+        'push_subscriptions', 'appointment_reminders'
+      )
+      and c.relkind = 'r'
+      and c.relrowsecurity
+  ),
+  'RLS está habilitado en las cinco tablas de agenda'
+);
+
+select ok(
+  not has_table_privilege('anon', 'public.family_members', 'select')
+  and not has_table_privilege('anon', 'public.appointments', 'select')
+  and not has_table_privilege('anon', 'public.notification_preferences', 'select')
+  and not has_table_privilege('anon', 'public.push_subscriptions', 'select'),
+  'anon no puede leer datos personales de agenda'
+);
+
+select ok(
+  not has_table_privilege('authenticated', 'public.appointment_reminders', 'select')
+  and not has_table_privilege('authenticated', 'public.appointment_reminders', 'insert')
+  and not has_table_privilege('authenticated', 'public.appointment_reminders', 'update')
+  and not has_table_privilege('authenticated', 'public.appointment_reminders', 'delete'),
+  'authenticated no tiene privilegios sobre la cola de recordatorios'
+);
+
+select ok(
+  not exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public' and tablename = 'appointment_reminders'
+  ),
+  'la cola no expone políticas RLS para clientes'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_constraint
+    where conname = 'appointments_family_member_owner_fkey'
+      and conrelid = 'public.appointments'::regclass
+  ),
+  'un turno solo puede referenciar un familiar de su misma cuenta'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_constraint
+    where conname = 'appointment_reminders_appointment_family_fkey'
+      and conrelid = 'public.appointment_reminders'::regclass
+  ),
+  'un recordatorio familiar debe corresponder al familiar asociado al turno'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public'
+      and tablename = 'appointments'
+      and policyname = 'appointments_select_own'
+      and cmd = 'SELECT'
+  )
+  and exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public'
+      and tablename = 'appointments'
+      and policyname = 'appointments_update_own'
+      and cmd = 'UPDATE'
+      and qual is not null
+      and with_check is not null
+  ),
+  'appointments tiene SELECT y UPDATE con validación de propiedad'
+);
+
+select ok(
+  exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'appointments'
+      and column_name = 'version'
+      and column_default like '%1%'
+  )
+  and exists (
+    select 1 from pg_catalog.pg_indexes
+    where schemaname = 'public'
+      and tablename = 'appointment_reminders'
+      and indexname = 'appointment_reminders_schedule_unique'
+      and indexdef ilike '%unique%'
+  ),
+  'los turnos tienen versión y la cola impide recordatorios duplicados por destinatario'
+);
+
+select * from finish();
+rollback;

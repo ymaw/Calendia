@@ -34,3 +34,14 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+
+      - name: Start local Supabase stack
+        run: supabase start
+
+      - name: Test database migrations and RLS
+        run: supabase test db
