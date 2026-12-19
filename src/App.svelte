@@ -206,7 +206,7 @@
           <svg viewBox="0 0 28 28"><path d="M14 3v22M3 14h22" /><path d="M7.5 7.5 20.5 20.5M20.5 7.5 7.5 20.5" /></svg>
         </div>
         <p class="eyebrow">TU SALUD, MEJOR ORGANIZADA</p>
-        <h1>{mode === 'signup' ? 'Creá tu espacio.' : mode === 'forgot' ? 'Recuperá el acceso.' : mode === 'update-password' ? 'Una nueva contraseña.' : 'Tus turnos, siempre en orden.'}</h1>
+        <h1 class="auth-title">{#if mode === 'login'}<span>Tus turnos, siempre</span><span>en orden.</span>{:else if mode === 'signup'}Creá tu espacio.{:else if mode === 'forgot'}Recuperá el acceso.{:else}Una nueva contraseña.{/if}</h1>
         <p class="intro">{mode === 'signup' ? 'Un lugar privado para organizar tus consultas y cuidar tu salud.' : mode === 'forgot' ? 'Te vamos a enviar un enlace seguro para recuperar tu cuenta.' : mode === 'update-password' ? 'Elegí una contraseña nueva para seguir usando Calendia.' : 'Tu agenda personal de salud, simple y segura.'}</p>
       </section>
 
