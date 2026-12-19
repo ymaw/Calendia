@@ -163,9 +163,13 @@
         if (error) {
           notify('No pudimos actualizar la contraseña. Volvé a abrir el enlace de recuperación e intentá otra vez.', 'error');
         } else {
-          changeMode('login');
-          await supabase.auth.signOut();
-          notify('Tu contraseña se actualizó. Ya podés iniciar sesión.', 'success');
+          const { error: signOutError } = await supabase.auth.signOut();
+          if (signOutError) {
+            notify('La contraseña se actualizó, pero no pudimos cerrar la sesión automáticamente. Cerrá sesión manualmente antes de continuar.', 'info');
+          } else {
+            changeMode('login');
+            notify('Tu contraseña se actualizó. Ya podés iniciar sesión.', 'success');
+          }
         }
       }
     } catch {
@@ -178,15 +182,21 @@
   async function signOut() {
     if (!supabase || busy) return;
     busy = true;
-    const { error } = await supabase.auth.signOut();
-    if (error) notify('No pudimos cerrar la sesión. Intentá nuevamente.', 'error');
-    else {
-      session = null;
-      email = '';
-      password = '';
-      notify('Cerraste tu sesión correctamente.', 'success');
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        notify('No pudimos cerrar la sesión. Intentá nuevamente.', 'error');
+      } else {
+        session = null;
+        email = '';
+        password = '';
+        notify('Cerraste tu sesión correctamente.', 'success');
+      }
+    } catch {
+      notify('No pudimos conectar con el servicio. Revisá tu conexión e intentá nuevamente.', 'error');
+    } finally {
+      busy = false;
     }
-    busy = false;
   }
 
   const currentYear = new Date().getFullYear();
