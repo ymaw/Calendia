@@ -137,8 +137,12 @@ export async function syncPendingAppointments(
           );
           conflicts += 1;
           continue;
+        } else if (!lookupError && !remote) {
+          await offlineAppointments.markRemoteDeletionConflict(ownerUserId, operation.operationId);
+          conflicts += 1;
+          continue;
         } else {
-          resultError = lookupError ?? new Error('El turno ya no está disponible.');
+          resultError = lookupError;
         }
       }
     }
