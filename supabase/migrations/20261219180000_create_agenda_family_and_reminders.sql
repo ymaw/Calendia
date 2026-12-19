@@ -18,6 +18,20 @@ $$;
 
 revoke all on function private.set_updated_at() from public, anon, authenticated;
 
+create or replace function private.set_appointment_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  new.updated_at = pg_catalog.now();
+  new.version = old.version + 1;
+  return new;
+end;
+$;
+
+revoke all on function private.set_appointment_updated_at() from public, anon, authenticated;
+
 create table public.family_members (
   id uuid primary key default gen_random_uuid(),
   owner_user_id uuid not null default auth.uid()
@@ -50,6 +64,7 @@ create table public.appointments (
     check (notes is null or char_length(notes) <= 4000),
   status text not null default 'scheduled'
     check (status in ('scheduled', 'cancelled', 'completed')),
+  version integer not null default 1 check (version > 0),
   cancelled_at timestamptz,
   created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
@@ -163,13 +178,23 @@ create index appointment_reminders_due_idx
 create index appointment_reminders_appointment_idx
   on public.appointment_reminders (owner_user_id, appointment_id, appointment_version);
 
+create unique index appointment_reminders_schedule_unique
+  on public.appointment_reminders (
+    owner_user_id,
+    appointment_id,
+    appointment_version,
+    reminder_offset_days,
+    recipient_kind,
+    (coalesce(family_member_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  );
+
 create trigger family_members_set_updated_at
   before update on public.family_members
   for each row execute function private.set_updated_at();
 
 create trigger appointments_set_updated_at
   before update on public.appointments
-  for each row execute function private.set_updated_at();
+  for each row execute function private.set_appointment_updated_at();
 
 create trigger notification_preferences_set_updated_at
   before update on public.notification_preferences
