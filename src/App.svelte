@@ -33,6 +33,44 @@
     messageType = type;
   }
 
+  function signupErrorMessage(error: { code?: string; message?: string; status?: number }) {
+    const code = error.code?.toLowerCase() ?? '';
+    const detail = error.message?.toLowerCase() ?? '';
+
+    if (code.includes('weak_password') || detail.includes('password') && (detail.includes('weak') || detail.includes('strength'))) {
+      return 'La contraseña no cumple los requisitos de seguridad. Elegí una de al menos 8 caracteres.';
+    }
+    if (code.includes('email_address_invalid') || detail.includes('invalid email')) {
+      return 'Revisá que la dirección de correo esté escrita correctamente.';
+    }
+    if (code.includes('over_email_send_rate_limit') || detail.includes('rate limit') || detail.includes('too many requests')) {
+      return 'Se solicitaron demasiados correos en poco tiempo. Esperá unos minutos antes de volver a intentarlo.';
+    }
+    if (detail.includes('confirmation') && (detail.includes('email') || detail.includes('mail')) && (detail.includes('send') || detail.includes('smtp'))) {
+      return 'La cuenta no pudo completar el envío del correo de confirmación. Esperá un momento y volvé a intentarlo; si persiste, tendremos que revisar el servicio de correo.';
+    }
+    if (code.includes('signup_disabled') || detail.includes('signups not allowed')) {
+      return 'El registro de nuevas cuentas está temporalmente deshabilitado. Intentá más tarde.';
+    }
+    if (code.includes('user_already_exists') || code.includes('email_exists')) {
+      return 'No pudimos crear la cuenta con esos datos. Si ya tenés una cuenta, probá iniciar sesión o recuperar tu contraseña.';
+    }
+    return 'No pudimos crear la cuenta. Revisá el correo y los requisitos de la contraseña. Si el problema continúa, vamos a necesitar revisar el error del servicio.';
+  }
+
+  let passwordRequirements = $derived([
+    { label: 'Al menos 8 caracteres', met: password.length >= 8 },
+    { label: '12 caracteres o más (recomendado)', met: password.length >= 12 },
+    { label: 'Mayúsculas y minúsculas', met: /[a-z]/.test(password) && /[A-Z]/.test(password) },
+    { label: 'Al menos un número', met: /[0-9]/.test(password) },
+    { label: 'Al menos un símbolo', met: /[^A-Za-z0-9]/.test(password) }
+  ]);
+  let passwordStrength = $derived.by(() => {
+    const score = passwordRequirements.filter((item) => item.met).length;
+    const levels = ['Sin evaluar', 'Muy débil', 'Débil', 'Aceptable', 'Fuerte', 'Muy fuerte'];
+    return { score, label: password.length === 0 ? 'Sin evaluar' : levels[score], percent: score * 20 };
+  });
+
   function changeMode(nextMode: AuthMode) {
     mode = nextMode;
     password = '';
@@ -93,10 +131,12 @@
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) {
-          notify('No pudimos crear la cuenta. Revisá los datos e intentá nuevamente.', 'error');
+          notify(signupErrorMessage(error), 'error');
         } else if (!data.session) {
           changeMode('login');
-          notify('Te enviamos un correo para confirmar tu dirección. Revisá también la carpeta de spam.', 'success');
+          notify('La solicitud se procesó. Si el correo es válido, te enviamos un enlace para confirmar tu dirección. Revisá también spam.', 'success');
+        } else {
+          notify('Tu cuenta se creó correctamente. Ya podés continuar.', 'success');
         }
       } else if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -237,6 +277,25 @@
                 {/if}
               </button>
             </div>
+            {#if mode === 'signup' || mode === 'update-password'}
+              <div class="password-strength" aria-live="polite">
+                <div class="strength-heading">
+                  <span>Seguridad de la contraseña</span>
+                  <strong>{passwordStrength.label}</strong>
+                </div>
+                <div class="strength-track" role="progressbar" aria-label="Fortaleza de la contraseña" aria-valuemin="0" aria-valuemax="100" aria-valuenow={passwordStrength.percent}>
+                  <span class="strength-fill strength-{passwordStrength.score}" style:width="{passwordStrength.percent}%"></span>
+                </div>
+                <ul class="password-requirements">
+                  {#each passwordRequirements as requirement}
+                    <li class:met={requirement.met}>
+                      <span aria-hidden="true">{requirement.met ? '✓' : '○'}</span>
+                      {requirement.label}
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
           {/if}
 
           {#if mode === 'signup' || mode === 'update-password'}
