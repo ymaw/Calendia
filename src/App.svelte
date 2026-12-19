@@ -6,6 +6,19 @@
   type Theme = 'light' | 'dark';
   type AuthMode = 'login' | 'signup' | 'forgot' | 'update-password';
 
+  type Appointment = {
+    id: string;
+    title: string;
+    category: string | null;
+    starts_at: string;
+    location: string | null;
+    notes: string | null;
+    status: 'scheduled' | 'cancelled' | 'completed';
+    family_member_id: string | null;
+    version: number;
+  };
+  type FamilyMember = { id: string; display_name: string };
+
   let theme = $state<Theme>('light');
   let mode = $state<AuthMode>('login');
   let email = $state('');
@@ -16,6 +29,20 @@
   let session = $state<Session | null>(null);
   let message = $state('');
   let messageType = $state<'success' | 'error' | 'info'>('info');
+
+  let appointments = $state<Appointment[]>([]);
+  let familyMembers = $state<FamilyMember[]>([]);
+  let agendaLoading = $state(false);
+  let agendaAvailable = $state(true);
+  let agendaTab = $state<'upcoming' | 'history'>('upcoming');
+  let showAppointmentForm = $state(false);
+  let editingAppointment = $state<Appointment | null>(null);
+  let appointmentTitle = $state('');
+  let appointmentCategory = $state('');
+  let appointmentDate = $state(toLocalDateTimeValue(new Date(Date.now() + 86400000)));
+  let appointmentLocation = $state('');
+  let appointmentNotes = $state('');
+  let appointmentFamilyMember = $state('');
 
   function applyTheme(nextTheme: Theme) {
     theme = nextTheme;
@@ -95,11 +122,12 @@
     if (!supabase) return;
 
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!error) session = data.session;
+      if (!error) { session = data.session; if (data.session) void loadAgenda(); }
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
+      if (nextSession) void loadAgenda(); else { appointments = []; familyMembers = []; agendaAvailable = true; }
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
         changeMode('update-password');
@@ -200,6 +228,142 @@
     }
   }
 
+
+  function toLocalDateTimeValue(date: Date) {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+  }
+
+  let visibleAppointments = $derived.by(() => {
+    const now = Date.now();
+    return appointments.filter((appointment) => {
+      const isFuture = appointment.status === 'scheduled' && new Date(appointment.starts_at).getTime() >= now;
+      return agendaTab === 'upcoming' ? isFuture : !isFuture;
+    });
+  });
+
+  async function loadAgenda() {
+    if (!supabase || !session) return;
+    agendaLoading = true;
+    try {
+      const [appointmentResult, familyResult] = await Promise.all([
+        supabase.from('appointments')
+          .select('id,title,category,starts_at,location,notes,status,family_member_id,version')
+          .order('starts_at', { ascending: true })
+          .limit(200),
+        supabase.from('family_members')
+          .select('id,display_name')
+          .eq('is_active', true)
+          .order('display_name', { ascending: true })
+      ]);
+      if (appointmentResult.error || familyResult.error) {
+        agendaAvailable = false;
+        appointments = [];
+        familyMembers = [];
+        return;
+      }
+      agendaAvailable = true;
+      appointments = appointmentResult.data as Appointment[];
+      familyMembers = familyResult.data as FamilyMember[];
+    } catch {
+      agendaAvailable = false;
+    } finally {
+      agendaLoading = false;
+    }
+  }
+
+  function resetAppointmentForm() {
+    editingAppointment = null;
+    appointmentTitle = '';
+    appointmentCategory = '';
+    appointmentDate = toLocalDateTimeValue(new Date(Date.now() + 86400000));
+    appointmentLocation = '';
+    appointmentNotes = '';
+    appointmentFamilyMember = '';
+  }
+
+  function openNewAppointment() {
+    resetAppointmentForm();
+    showAppointmentForm = true;
+  }
+
+  function openEditAppointment(appointment: Appointment) {
+    editingAppointment = appointment;
+    appointmentTitle = appointment.title;
+    appointmentCategory = appointment.category ?? '';
+    appointmentDate = toLocalDateTimeValue(new Date(appointment.starts_at));
+    appointmentLocation = appointment.location ?? '';
+    appointmentNotes = appointment.notes ?? '';
+    appointmentFamilyMember = appointment.family_member_id ?? '';
+    showAppointmentForm = true;
+  }
+
+  async function saveAppointment(event: SubmitEvent) {
+    event.preventDefault();
+    if (!supabase || busy || !agendaAvailable) return;
+    if (!appointmentTitle.trim() || !appointmentDate) {
+      notify('Completá el nombre y la fecha del turno.', 'error');
+      return;
+    }
+    const startsAt = new Date(appointmentDate);
+    if (Number.isNaN(startsAt.getTime())) {
+      notify('La fecha y hora ingresadas no son válidas.', 'error');
+      return;
+    }
+    busy = true;
+    try {
+      const payload = {
+        title: appointmentTitle.trim(),
+        category: appointmentCategory.trim() || null,
+        starts_at: startsAt.toISOString(),
+        time_zone: 'America/Argentina/Buenos_Aires',
+        location: appointmentLocation.trim() || null,
+        notes: appointmentNotes.trim() || null,
+        family_member_id: appointmentFamilyMember || null,
+        status: 'scheduled' as const
+      };
+      const result = editingAppointment
+        ? await supabase.from('appointments').update(payload).eq('id', editingAppointment.id).select('id').maybeSingle()
+        : await supabase.from('appointments').insert(payload).select('id').maybeSingle();
+      if (result.error || !result.data) {
+        notify('No pudimos guardar el turno. Revisá los datos e intentá nuevamente.', 'error');
+      } else {
+        showAppointmentForm = false;
+        resetAppointmentForm();
+        notify(editingAppointment ? 'El turno se actualizó correctamente.' : 'El turno se agregó a tu agenda.', 'success');
+        await loadAgenda();
+      }
+    } catch {
+      notify('No pudimos guardar el turno. Intentá nuevamente.', 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function changeAppointmentStatus(appointment: Appointment, status: 'cancelled' | 'completed') {
+    if (!supabase || busy) return;
+    const confirmation = status === 'cancelled'
+      ? window.confirm('¿Querés cancelar este turno?')
+      : window.confirm('¿Marcar este turno como realizado?');
+    if (!confirmation) return;
+    busy = true;
+    try {
+      const { error } = await supabase.from('appointments')
+        .update({ status, cancelled_at: status === 'cancelled' ? new Date().toISOString() : null })
+        .eq('id', appointment.id);
+      if (error) {
+        notify('No pudimos actualizar el turno. Intentá nuevamente.', 'error');
+      } else {
+        notify(status === 'cancelled' ? 'El turno fue cancelado.' : 'El turno quedó marcado como realizado.', 'success');
+        await loadAgenda();
+      }
+    } catch {
+      notify('No pudimos actualizar el turno. Intentá nuevamente.', 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
   const currentYear = new Date().getFullYear();
 </script>
 
@@ -245,14 +409,110 @@
         <p class="auth-description">Falta configurar la conexión pública de Calendia con Supabase en las variables de entorno del despliegue.</p>
       </section>
     {:else if session && mode !== 'update-password'}
-      <section class="auth-card signed-in-card">
-        <div class="welcome-icon" aria-hidden="true">✓</div>
-        <p class="eyebrow">SESIÓN INICIADA</p>
-        <h1>Hola, qué bueno verte.</h1>
-        <p class="auth-description">Tu cuenta de Calendia está conectada.</p>
-        <p class="account-email">{session.user.email}</p>
-        <button class="primary-button" type="button" onclick={signOut} disabled={busy}>{busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
-        <p class="coming-soon">La agenda de turnos estará disponible en la próxima etapa.</p>
+      <section class="agenda-page">
+        <div class="agenda-heading">
+          <div>
+            <p class="eyebrow">TU ESPACIO PERSONAL</p>
+            <h1>Mi agenda</h1>
+            <p class="auth-description">Organizá tus consultas y tené tus próximos turnos a mano.</p>
+          </div>
+          <button class="secondary-action" type="button" onclick={signOut} disabled={busy}>Cerrar sesión</button>
+        </div>
+
+        <div class="agenda-toolbar">
+          <div class="agenda-tabs" role="tablist" aria-label="Turnos">
+            <button type="button" class:active={agendaTab === 'upcoming'} role="tab" aria-selected={agendaTab === 'upcoming'} onclick={() => agendaTab = 'upcoming'}>Próximos</button>
+            <button type="button" class:active={agendaTab === 'history'} role="tab" aria-selected={agendaTab === 'history'} onclick={() => agendaTab = 'history'}>Historial</button>
+          </div>
+          <button class="add-appointment-button" type="button" onclick={openNewAppointment} disabled={!agendaAvailable || agendaLoading}>
+            <span aria-hidden="true">＋</span> Agregar turno
+          </button>
+        </div>
+
+        {#if message}
+          <div class="form-message {messageType}" role="status" aria-live="polite">{message}</div>
+        {/if}
+
+        {#if !agendaAvailable}
+          <div class="agenda-state-card">
+            <div class="agenda-state-icon" aria-hidden="true">◷</div>
+            <h2>Estamos preparando tu agenda</h2>
+            <p>La interfaz ya está lista. La conexión con los turnos se habilitará cuando se active la nueva estructura segura de datos.</p>
+            <button class="secondary-action" type="button" onclick={loadAgenda}>Volver a intentar</button>
+          </div>
+        {:else if agendaLoading}
+          <div class="agenda-state-card"><p>Cargando tu agenda…</p></div>
+        {:else if visibleAppointments.length === 0}
+          <div class="agenda-state-card">
+            <div class="agenda-state-icon" aria-hidden="true">{agendaTab === 'upcoming' ? '＋' : '▤'}</div>
+            <h2>{agendaTab === 'upcoming' ? 'Todavía no tenés turnos' : 'Tu historial está vacío'}</h2>
+            <p>{agendaTab === 'upcoming' ? 'Cuando agregues una consulta, la vas a encontrar acá.' : 'Los turnos realizados o cancelados van a aparecer en esta sección.'}</p>
+            {#if agendaTab === 'upcoming'}
+              <button class="primary-button compact-button" type="button" onclick={openNewAppointment}>Agregar mi primer turno</button>
+            {/if}
+          </div>
+        {:else}
+          <div class="appointment-list">
+            {#each visibleAppointments as appointment (appointment.id)}
+              <article class="appointment-card">
+                <div class="appointment-date">
+                  <span>{new Date(appointment.starts_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', timeZone: 'America/Argentina/Buenos_Aires' })}</span>
+                  <strong>{new Date(appointment.starts_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })}</strong>
+                </div>
+                <div class="appointment-info">
+                  <h2>{appointment.title}</h2>
+                  {#if appointment.category}<p>{appointment.category}</p>{/if}
+                  {#if appointment.location}<span class="appointment-detail">⌖ {appointment.location}</span>{/if}
+                  {#if appointment.family_member_id}
+                    <span class="appointment-detail">Para {familyMembers.find((member) => member.id === appointment.family_member_id)?.display_name ?? 'familiar'}</span>
+                  {/if}
+                  {#if appointment.status !== 'scheduled'}<span class="appointment-status">{appointment.status === 'cancelled' ? 'Cancelado' : 'Realizado'}</span>{/if}
+                </div>
+                <div class="appointment-actions">
+                  {#if appointment.status === 'scheduled' && new Date(appointment.starts_at).getTime() >= Date.now()}
+                    <button type="button" onclick={() => openEditAppointment(appointment)} disabled={busy}>Editar</button>
+                    <button type="button" class="danger-action" onclick={() => changeAppointmentStatus(appointment, 'cancelled')} disabled={busy}>Cancelar</button>
+                    <button type="button" onclick={() => changeAppointmentStatus(appointment, 'completed')} disabled={busy}>Realizado</button>
+                  {/if}
+                </div>
+              </article>
+            {/each}
+          </div>
+        {/if}
+
+        {#if showAppointmentForm}
+          <div class="modal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showAppointmentForm = false; }}>
+            <section class="appointment-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-form-title">
+              <div class="modal-heading">
+                <div><p class="eyebrow">MI AGENDA</p><h2 id="appointment-form-title">{editingAppointment ? 'Editar turno' : 'Nuevo turno'}</h2></div>
+                <button class="modal-close" type="button" aria-label="Cerrar" onclick={() => showAppointmentForm = false}>×</button>
+              </div>
+              <form onsubmit={saveAppointment}>
+                <label for="appointment-title">Nombre de la consulta</label>
+                <input id="appointment-title" bind:value={appointmentTitle} maxlength="120" placeholder="Ej. Consulta clínica" required />
+                <label for="appointment-category">Especialidad o categoría <span class="optional-label">Opcional</span></label>
+                <input id="appointment-category" bind:value={appointmentCategory} maxlength="80" placeholder="Ej. Cardiología" />
+                <div class="form-grid">
+                  <div><label for="appointment-date">Fecha y hora</label><input id="appointment-date" type="datetime-local" bind:value={appointmentDate} required /></div>
+                  <div><label for="appointment-family">¿Para quién es?</label>
+                    <select id="appointment-family" bind:value={appointmentFamilyMember}>
+                      <option value="">Para mí</option>
+                      {#each familyMembers as member}<option value={member.id}>{member.display_name}</option>{/each}
+                    </select>
+                  </div>
+                </div>
+                <label for="appointment-location">Lugar <span class="optional-label">Opcional</span></label>
+                <input id="appointment-location" bind:value={appointmentLocation} maxlength="240" placeholder="Dirección o centro médico" />
+                <label for="appointment-notes">Notas <span class="optional-label">Opcional</span></label>
+                <textarea id="appointment-notes" bind:value={appointmentNotes} maxlength="4000" rows="3" placeholder="Preparación, indicaciones u otros detalles"></textarea>
+                <div class="modal-actions">
+                  <button class="secondary-action" type="button" onclick={() => showAppointmentForm = false}>Volver</button>
+                  <button class="primary-button" type="submit" disabled={busy}>{busy ? 'Guardando…' : editingAppointment ? 'Guardar cambios' : 'Guardar turno'}</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        {/if}
       </section>
     {:else}
       <section class="auth-intro">

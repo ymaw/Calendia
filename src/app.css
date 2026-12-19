@@ -116,3 +116,75 @@ input:disabled{opacity:.65}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Agenda personal */
+.agenda-page{width:100%;max-width:820px;margin:0 auto}
+.agenda-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 26px}
+.agenda-heading h1{font-size:clamp(2rem,5vw,2.8rem)}
+.agenda-heading .auth-description{max-width:470px;margin-top:8px}
+.secondary-action{display:inline-flex;min-height:42px;align-items:center;justify-content:center;padding:9px 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink);font-size:.82rem;font-weight:650;cursor:pointer}
+.secondary-action:hover{border-color:var(--brand);color:var(--brand)}
+.secondary-action:disabled{opacity:.55;cursor:not-allowed}
+.agenda-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;padding-bottom:15px;border-bottom:1px solid var(--border)}
+.agenda-tabs{display:flex;gap:5px;padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--page-secondary)}
+.agenda-tabs button{min-height:34px;padding:7px 13px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:.82rem;font-weight:650;cursor:pointer}
+.agenda-tabs button.active{background:var(--surface);color:var(--brand);box-shadow:0 2px 8px rgb(18 61 117 / 8%)}
+.add-appointment-button{display:inline-flex;min-height:42px;align-items:center;gap:7px;padding:9px 14px;border:0;border-radius:11px;background:var(--brand);color:white;font-size:.83rem;font-weight:700;cursor:pointer}
+:root[data-theme="dark"] .add-appointment-button{color:#102338}
+.add-appointment-button span{font-size:1.15rem;line-height:1}
+.add-appointment-button:disabled{opacity:.55;cursor:not-allowed}
+.agenda-state-card{display:flex;min-height:260px;flex-direction:column;align-items:center;justify-content:center;padding:34px 24px;border:1px dashed var(--border);border-radius:20px;background:var(--surface);text-align:center}
+.agenda-state-icon{display:grid;width:52px;height:52px;place-items:center;margin-bottom:16px;border-radius:17px;background:var(--brand-soft);color:var(--brand);font-size:1.5rem;font-weight:650}
+.agenda-state-card h2{margin:0;color:var(--ink);font-size:1.2rem;letter-spacing:-.025em}
+.agenda-state-card p{max-width:440px;margin:9px 0 0;color:var(--muted);font-size:.88rem;line-height:1.6}
+.agenda-state-card .secondary-action,.agenda-state-card .primary-button{width:auto;margin-top:19px}
+.compact-button{min-height:44px;padding:10px 17px}
+.appointment-list{display:flex;flex-direction:column;gap:11px}
+.appointment-card{display:grid;grid-template-columns:76px minmax(0,1fr) auto;align-items:center;gap:15px;padding:17px;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 5px 18px rgb(18 61 117 / 4%)}
+.appointment-date{display:flex;min-height:65px;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;background:var(--brand-soft);color:var(--brand);text-align:center}
+.appointment-date span{font-size:.7rem;font-weight:700;text-transform:capitalize}
+.appointment-date strong{font-size:1.12rem;letter-spacing:-.03em}
+.appointment-info{min-width:0}
+.appointment-info h2{margin:0;color:var(--ink);font-size:.98rem;font-weight:700;overflow-wrap:anywhere}
+.appointment-info p{margin:4px 0 0;color:var(--muted);font-size:.8rem}
+.appointment-detail{display:block;margin-top:5px;color:var(--subtle);font-size:.74rem;overflow-wrap:anywhere}
+.appointment-status{display:inline-block;margin-top:7px;padding:4px 8px;border-radius:999px;background:var(--page-secondary);color:var(--muted);font-size:.68rem;font-weight:700}
+.appointment-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.appointment-actions button{padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--brand);font-size:.7rem;font-weight:650;cursor:pointer}
+.appointment-actions button:hover{border-color:var(--brand)}
+.appointment-actions button:disabled{opacity:.5;cursor:not-allowed}
+.appointment-actions button.danger-action{color:#B84A4A}
+:root[data-theme="dark"] .appointment-actions button.danger-action{color:#F09A9A}
+.modal-backdrop{position:fixed;z-index:20;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgb(9 22 37 / 58%);backdrop-filter:blur(5px)}
+.appointment-modal{width:min(100%,560px);max-height:min(90dvh,820px);overflow:auto;padding:24px;border:1px solid var(--border);border-radius:20px;background:var(--surface);box-shadow:0 24px 80px rgb(0 0 0 / 25%)}
+.modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
+.modal-heading .eyebrow{margin-bottom:5px}
+.modal-heading h2{margin:0;color:var(--ink);font-size:1.45rem;letter-spacing:-.04em}
+.modal-close{display:grid;width:36px;height:36px;place-items:center;border:1px solid var(--border);border-radius:10px;background:var(--page-secondary);color:var(--muted);font-size:1.5rem;cursor:pointer}
+.appointment-modal form{gap:9px}
+.appointment-modal input,.appointment-modal select,.appointment-modal textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--page);color:var(--ink);font:inherit;font-size:16px}
+.appointment-modal textarea{resize:vertical}
+.appointment-modal label{display:block;margin-top:7px}
+.optional-label{margin-left:4px;color:var(--subtle);font-size:.7rem;font-weight:450}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-grid>div{min-width:0}
+.modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:10px;padding-top:15px;border-top:1px solid var(--border)}
+.modal-actions .primary-button{width:auto;min-height:42px;margin:0;padding:9px 16px;font-size:.83rem}
+@media(max-width:680px){
+ .agenda-heading{align-items:flex-start}
+ .appointment-card{grid-template-columns:62px minmax(0,1fr);gap:12px;padding:13px}
+ .appointment-date{min-height:60px}
+ .appointment-actions{grid-column:1/-1;justify-content:flex-start;padding-top:9px;border-top:1px solid var(--border)}
+ .appointment-actions button{font-size:.73rem}
+}
+@media(max-width:420px){
+ .agenda-heading{flex-direction:column;align-items:stretch}
+ .agenda-heading>.secondary-action{align-self:flex-end}
+ .agenda-toolbar{align-items:stretch;flex-direction:column}
+ .agenda-tabs{align-self:flex-start}
+ .add-appointment-button{justify-content:center}
+ .form-grid{grid-template-columns:1fr}
+ .appointment-modal{padding:19px}
+ .modal-actions{flex-direction:column-reverse}
+ .modal-actions .primary-button,.modal-actions .secondary-action{width:100%}
+}
