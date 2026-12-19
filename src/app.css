@@ -250,3 +250,31 @@ input:disabled{opacity:.65}
  .calendar-day{border-radius:9px;font-size:.8rem}
  .form-two-columns{grid-template-columns:1fr}
 }
+
+
+.agenda-sync-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.9rem 0;
+  color: var(--muted, #64748b);
+  font-size: 0.82rem;
+}
+
+.sync-indicator {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 0.5rem;
+  border-radius: 50%;
+  background: #269b72;
+}
+
+.sync-indicator.offline,
+.sync-indicator.pending {
+  background: #d99a32;
+}
+
+.sync-indicator.conflict {
+  background: #c65c5c;
+}
