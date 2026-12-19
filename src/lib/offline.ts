@@ -211,6 +211,11 @@ export class OfflineAppointmentRepository {
         kind: existing?.kind === 'create' ? 'create' : operation.kind,
         baseVersion: existing ? existing.baseVersion : operation.baseVersion,
         createdAt: existing?.createdAt ?? operation.createdAt,
+        status: existing?.status ?? 'pending',
+        ...(existing?.remoteIv && existing.remoteCiphertext ? {
+          remoteIv: existing.remoteIv,
+          remoteCiphertext: existing.remoteCiphertext
+        } : {}),
         ...encryptedOperation
       } satisfies EncryptedQueueRecord);
     };
@@ -361,7 +366,7 @@ export class OfflineAppointmentRepository {
       transaction.objectStore(APPOINTMENTS_STORE).put({
         ownerUserId,
         id: remote.id,
-        ...encryptedRemote,
+        ...encryptedRemote!,
         storedAt: new Date().toISOString()
       } satisfies CiphertextRecord);
       queue.delete(operationId);
