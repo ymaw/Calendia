@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 select ok(
   (
@@ -77,6 +77,25 @@ select ok(
       and with_check is not null
   ),
   'appointments tiene SELECT y UPDATE con validación de propiedad'
+);
+
+select ok(
+  exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'appointments'
+      and column_name = 'version'
+      and column_default like '%1%'
+  )
+  and exists (
+    select 1 from pg_catalog.pg_indexes
+    where schemaname = 'public'
+      and tablename = 'appointment_reminders'
+      and indexname = 'appointment_reminders_schedule_unique'
+      and indexdef ilike '%unique%'
+  ),
+  'los turnos tienen versión y la cola impide recordatorios duplicados por destinatario'
 );
 
 select * from finish();
