@@ -116,3 +116,137 @@ input:disabled{opacity:.65}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Agenda personal */
+.agenda-page{width:min(100%,1040px);margin:0 auto}
+.agenda-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 25px}
+.agenda-heading h1{font-size:clamp(2rem,5vw,2.8rem)}
+.agenda-subtitle{margin:9px 0 0;color:var(--muted);font-size:.94rem}
+.agenda-add{width:auto;min-width:150px;min-height:46px;margin:0;gap:8px;padding:10px 17px}
+.agenda-add span{font-size:1.25rem;line-height:1}
+.agenda-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,.85fr);gap:18px;align-items:start}
+.agenda-main-card,.agenda-summary-card,.upcoming-card,.day-appointments,.history-section{border:1px solid var(--border);border-radius:20px;background:var(--surface);box-shadow:var(--shadow)}
+.agenda-main-card{padding:22px}
+.calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.calendar-toolbar h2{margin:0;color:var(--ink);font-size:1.18rem;text-transform:capitalize;letter-spacing:-.025em}
+.calendar-toolbar p{margin:5px 0 0;color:var(--subtle);font-size:.78rem}
+.month-controls{display:flex;gap:7px}
+.month-controls button,.modal-heading>button{display:grid;width:36px;height:36px;place-items:center;border:1px solid var(--border);border-radius:11px;background:var(--page);color:var(--ink);font-size:1.35rem;cursor:pointer}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.calendar-weekdays{margin-bottom:8px}
+.calendar-weekdays span{padding:7px 0;color:var(--subtle);font-size:.72rem;font-weight:700;text-align:center}
+.calendar-day{position:relative;display:flex;min-width:0;aspect-ratio:1/1;align-items:center;justify-content:center;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--ink);font-size:.86rem;cursor:pointer}
+.calendar-day:hover{background:var(--page-secondary)}
+.calendar-day.outside{color:var(--subtle);opacity:.5}
+.calendar-day.selected{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-deep);font-weight:800}
+.calendar-day i{position:absolute;bottom:7px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.calendar-day.selected i{background:var(--brand)}
+.calendar-legend{display:flex;align-items:center;gap:8px;margin-top:16px;color:var(--subtle);font-size:.72rem}
+.calendar-legend span{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.agenda-side{display:grid;gap:14px}
+.agenda-summary-card{display:flex;align-items:center;gap:14px;padding:17px}
+.summary-icon{display:grid;width:43px;height:43px;flex:0 0 43px;place-items:center;border-radius:14px;background:var(--accent-soft);color:var(--accent);font-size:1.35rem}
+.agenda-summary-card p{margin:0 0 3px;color:var(--muted);font-size:.78rem}
+.agenda-summary-card strong{margin-right:6px;color:var(--ink);font-size:1.45rem}
+.agenda-summary-card span{color:var(--subtle);font-size:.72rem}
+.upcoming-card{padding:17px}
+.section-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.section-title-row h2{margin:0;font-size:.98rem;letter-spacing:-.02em}
+.section-title-row>span{color:var(--subtle);font-size:.7rem}
+.upcoming-item{display:flex;width:100%;align-items:center;gap:11px;padding:11px 0;border:0;border-top:1px solid var(--border);background:transparent;text-align:left;cursor:pointer}
+.upcoming-date{display:flex;width:40px;height:43px;flex:0 0 40px;flex-direction:column;align-items:center;justify-content:center;border-radius:10px;background:var(--page-secondary)}
+.upcoming-date strong{font-size:1.05rem;line-height:1.1}
+.upcoming-date small{color:var(--muted);font-size:.65rem;text-transform:uppercase}
+.upcoming-info{display:grid;min-width:0;gap:4px;flex:1}
+.upcoming-info strong{overflow:hidden;color:var(--ink);font-size:.8rem;text-overflow:ellipsis;white-space:nowrap}
+.upcoming-info small{overflow:hidden;color:var(--subtle);font-size:.7rem;text-overflow:ellipsis;white-space:nowrap}
+.upcoming-arrow{color:var(--subtle);font-size:1.35rem}
+.empty-agenda{padding:20px 8px;color:var(--subtle);font-size:.78rem;line-height:1.5;text-align:center}
+.empty-agenda>span{display:block;margin-bottom:8px;color:var(--accent);font-size:1.5rem}
+.empty-agenda strong{display:block;color:var(--ink);font-size:.85rem}
+.empty-agenda p{margin:5px 0 0}
+.day-appointments{margin-top:19px;padding:22px}
+.day-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}
+.day-heading .eyebrow{margin-bottom:5px}
+.day-heading h2{margin:0;color:var(--ink);font-size:1.12rem;text-transform:capitalize}
+.secondary-button{display:inline-flex;min-height:40px;align-items:center;justify-content:center;gap:6px;padding:9px 13px;border:1px solid var(--border);border-radius:11px;background:var(--page-secondary);color:var(--brand-deep);font-size:.8rem;font-weight:700;cursor:pointer}
+:root[data-theme="dark"] .secondary-button{color:var(--ink)}
+.day-empty{display:flex;align-items:center;gap:13px;padding:18px;border:1px dashed var(--border);border-radius:13px;background:var(--page)}
+.day-empty>span{color:var(--accent);font-size:1.6rem}
+.day-empty strong{color:var(--ink);font-size:.84rem}
+.day-empty p{margin:4px 0 0;color:var(--subtle);font-size:.76rem;line-height:1.45}
+.appointment-list{display:grid;gap:10px}
+.appointment-card{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--page)}
+.appointment-card.cancelled,.appointment-card.completed{opacity:.7}
+.appointment-time{display:grid;gap:4px}
+.appointment-time strong{font-size:1rem}
+.appointment-time span{color:var(--subtle);font-size:.68rem}
+.appointment-details{min-width:0}
+.appointment-details h3{margin:0;color:var(--ink);font-size:.9rem}
+.appointment-category{display:inline-block;margin-top:5px;padding:3px 7px;border-radius:6px;background:var(--brand-soft);color:var(--brand-deep);font-size:.67rem}
+.appointment-details p{margin:5px 0 0;color:var(--muted);font-size:.73rem;line-height:1.4;overflow-wrap:anywhere}
+.appointment-actions{display:flex;gap:10px}
+.appointment-actions button{padding:5px 0;border:0;background:transparent;color:var(--brand);font-size:.73rem;font-weight:700;cursor:pointer}
+.appointment-actions .cancel-action{color:#B65C5C}
+.history-section{margin-top:16px;overflow:hidden}
+.history-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.history-toggle>span:first-child{display:grid;gap:4px}
+.history-toggle strong{font-size:.86rem}
+.history-toggle small{color:var(--subtle);font-size:.72rem}
+.history-toggle>span:last-child{font-size:1.2rem}
+.history-list{padding:0 20px 12px}
+.history-item{display:grid;grid-template-columns:1fr 1.2fr auto;gap:10px;padding:11px 0;border-top:1px solid var(--border);font-size:.73rem}
+.history-item span,.history-item small{color:var(--subtle)}
+.history-item strong{color:var(--ink)}
+.history-empty{border-top:1px solid var(--border)}
+.agenda-account{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:17px;color:var(--subtle);font-size:.72rem}
+.agenda-notice,.agenda-error{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:11px 13px;border:1px solid var(--border);border-radius:11px;background:var(--accent-soft);color:var(--ink);font-size:.8rem}
+.agenda-error{border-color:color-mix(in srgb,#C44C4C 35%,var(--border));background:color-mix(in srgb,#C44C4C 8%,var(--surface))}
+.agenda-notice button,.agenda-error button{border:0;background:transparent;color:inherit;font-size:1.1rem;cursor:pointer}
+.modal-backdrop{position:fixed;z-index:20;inset:0;display:grid;place-items:center;padding:18px;background:rgb(8 20 35 / 55%);backdrop-filter:blur(5px)}
+.appointment-modal{width:min(100%,490px);max-height:min(92dvh,800px);overflow:auto;padding:23px;border:1px solid var(--border);border-radius:20px;background:var(--surface);box-shadow:0 24px 80px rgb(0 0 0 / 28%)}
+.modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}
+.modal-heading .eyebrow{margin-bottom:6px}
+.modal-heading h2{margin:0;color:var(--ink);font-size:1.35rem;letter-spacing:-.035em}
+.modal-heading>button{font-size:1.5rem}
+.appointment-form{display:flex;flex-direction:column;gap:8px}
+.appointment-form label{margin-top:5px}
+.appointment-form label span{color:var(--subtle);font-weight:400}
+.appointment-form input,.appointment-form textarea{width:100%;min-height:45px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--page);color:var(--ink);font-size:16px}
+.appointment-form textarea{min-height:82px;resize:vertical}
+.form-two-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-two-columns>div{display:grid;gap:8px}
+.modal-error{margin:5px 0;color:#B65C5C;font-size:.78rem;line-height:1.4}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
+.modal-actions .primary-button{width:auto;min-height:42px;margin:0;padding:9px 14px;font-size:.82rem}
+@media(max-width:760px){
+ .agenda-layout{grid-template-columns:1fr}
+ .agenda-side{grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr)}
+ .agenda-main-card{padding:17px}
+ .agenda-day{font-size:.8rem}
+}
+@media(max-width:540px){
+ .agenda-heading{align-items:flex-start}
+ .agenda-heading h1{font-size:2rem}
+ .agenda-subtitle{max-width:230px;font-size:.82rem}
+ .agenda-add{min-width:0;min-height:42px;padding:9px 11px;font-size:.78rem;white-space:nowrap}
+ .agenda-side{grid-template-columns:1fr}
+ .agenda-summary-card{padding:13px}
+ .upcoming-card{padding:15px}
+ .day-appointments{padding:16px}
+ .day-heading h2{font-size:.96rem}
+ .appointment-card{grid-template-columns:62px minmax(0,1fr);gap:10px;padding:12px}
+ .appointment-actions{grid-column:2;justify-content:flex-start}
+ .history-item{grid-template-columns:1fr auto}
+ .history-item strong{grid-column:1}
+ .history-item small{grid-column:2;grid-row:1/3;align-self:center}
+ .appointment-modal{padding:18px}
+ .modal-actions{position:sticky;bottom:-18px;padding:12px 0 4px;background:var(--surface)}
+}
+@media(max-width:360px){
+ .agenda-heading{flex-direction:column}
+ .agenda-add{align-self:stretch;justify-content:center}
+ .calendar-grid{gap:2px}
+ .calendar-day{border-radius:9px;font-size:.8rem}
+ .form-two-columns{grid-template-columns:1fr}
+}
