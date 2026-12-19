@@ -617,6 +617,19 @@
           </button>
         </div>
 
+        <div class="agenda-sync-status" role="status" aria-live="polite">
+          <span class:offline={!connectionOnline} class:pending={syncPendingCount > 0} class:conflict={syncConflictCount > 0} class="sync-indicator"></span>
+          {#if !connectionOnline}
+            Sin conexión · cambios guardados en este dispositivo
+          {:else if syncConflictCount > 0}
+            Hay cambios que requieren revisión
+          {:else if syncPendingCount > 0}
+            {syncPendingCount} cambio(s) pendiente(s) de sincronización
+          {:else}
+            Conectado · agenda sincronizada
+          {/if}
+        </div>
+
         {#if agendaNotice}
           <div class="agenda-notice" role="status">{agendaNotice}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaNotice = ''}>×</button></div>
         {/if}
