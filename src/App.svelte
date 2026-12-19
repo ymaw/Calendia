@@ -359,7 +359,7 @@
       title: formTitle.trim(),
       category: formCategory.trim() || null,
       starts_at: localStart.toISOString(),
-      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Argentina/Buenos_Aires',
+      time_zone: 'America/Argentina/Buenos_Aires',
       location: formLocation.trim() || null,
       notes: formNotes.trim() || null,
       status: 'scheduled' as const,
