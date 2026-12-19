@@ -13,6 +13,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
     "svelte": "5.61.1"
   },
   "devDependencies": {
