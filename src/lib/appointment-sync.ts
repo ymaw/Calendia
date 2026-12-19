@@ -1,0 +1,139 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  offlineAppointments,
+  type OfflineAppointment,
+  type PendingAppointmentOperation
+} from './offline';
+
+export type SyncResult = {
+  synced: number;
+  pending: number;
+  conflicts: number;
+};
+
+type AppointmentRow = OfflineAppointment & {
+  version: number;
+};
+
+const APPOINTMENT_COLUMNS =
+  'id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at';
+
+function isNetworkFailure(error: unknown): boolean {
+  if (!navigator.onLine) return true;
+  if (!(error instanceof Error)) return false;
+  return /fetch|network|failed to fetch|load failed|networkerror/i.test(error.message);
+}
+
+export async function persistAppointmentLocally(
+  ownerUserId: string,
+  appointment: AppointmentRow,
+  kind: PendingAppointmentOperation['kind'],
+  baseVersion: number | null
+): Promise<void> {
+  await offlineAppointments.saveAppointment(ownerUserId, appointment);
+  await offlineAppointments.enqueue({
+    operationId: crypto.randomUUID(),
+    ownerUserId,
+    appointmentId: appointment.id,
+    kind,
+    baseVersion,
+    createdAt: new Date().toISOString(),
+    payload: appointment
+  });
+}
+
+export async function syncPendingAppointments(
+  client: SupabaseClient,
+  ownerUserId: string
+): Promise<SyncResult> {
+  if (!navigator.onLine) {
+    return { synced: 0, pending: (await offlineAppointments.listPending(ownerUserId)).length, conflicts: 0 };
+  }
+
+  const operations = await offlineAppointments.listPending(ownerUserId);
+  let synced = 0;
+  let conflicts = 0;
+
+  for (const operation of operations) {
+    if (operation.ownerUserId !== ownerUserId ||
+        operation.payload.owner_user_id !== ownerUserId) continue;
+
+    const { payload } = operation;
+    let resultError: unknown = null;
+    let confirmed: AppointmentRow | null = null;
+
+    if (operation.kind === 'create') {
+      const { data, error } = await client
+        .from('appointments')
+        .insert(payload)
+        .select(APPOINTMENT_COLUMNS)
+        .single();
+
+      if (error) {
+        // Si el servidor guardó el alta pero se perdió la respuesta, el mismo UUID
+        // permite reconciliar sin crear un segundo turno.
+        const { data: existing, error: lookupError } = await client
+          .from('appointments')
+          .select(APPOINTMENT_COLUMNS)
+          .eq('id', operation.appointmentId)
+          .eq('owner_user_id', ownerUserId)
+          .maybeSingle();
+
+        if (!lookupError && existing) confirmed = existing as AppointmentRow;
+        else resultError = error;
+      } else {
+        confirmed = data as AppointmentRow;
+      }
+    } else {
+      const patch = {
+        title: payload.title,
+        category: payload.category,
+        starts_at: payload.starts_at,
+        time_zone: payload.time_zone,
+        location: payload.location,
+        notes: payload.notes,
+        status: payload.status,
+        cancelled_at: payload.cancelled_at
+      };
+
+      const { data, error } = await client
+        .from('appointments')
+        .update(patch)
+        .eq('id', operation.appointmentId)
+        .eq('owner_user_id', ownerUserId)
+        .eq('version', operation.baseVersion)
+        .select(APPOINTMENT_COLUMNS)
+        .maybeSingle();
+
+      if (error) resultError = error;
+      else if (data) confirmed = data as AppointmentRow;
+      else {
+        const { data: remote, error: lookupError } = await client
+          .from('appointments')
+          .select(APPOINTMENT_COLUMNS)
+          .eq('id', operation.appointmentId)
+          .eq('owner_user_id', ownerUserId)
+          .maybeSingle();
+
+        if (!lookupError && remote) {
+          conflicts += 1;
+          break;
+        }
+        resultError = lookupError ?? new Error('El turno ya no está disponible.');
+      }
+    }
+
+    if (confirmed) {
+      await offlineAppointments.saveAppointment(ownerUserId, confirmed);
+      await offlineAppointments.removePending(ownerUserId, operation.operationId);
+      synced += 1;
+      continue;
+    }
+
+    if (resultError && isNetworkFailure(resultError)) break;
+    if (resultError) break;
+  }
+
+  const remaining = await offlineAppointments.listPending(ownerUserId);
+  return { synced, pending: remaining.length, conflicts };
+}
