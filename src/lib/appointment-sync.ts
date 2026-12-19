@@ -38,8 +38,7 @@ export async function persistAppointmentLocally(
   kind: PendingAppointmentOperation['kind'],
   baseVersion: number | null
 ): Promise<void> {
-  await offlineAppointments.saveAppointment(ownerUserId, appointment);
-  await offlineAppointments.enqueue({
+  await offlineAppointments.savePendingAppointment({
     operationId: crypto.randomUUID(),
     ownerUserId,
     appointmentId: appointment.id,
