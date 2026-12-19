@@ -271,9 +271,10 @@
     busy = true;
     try {
       await offlineAppointments.resolveConflict(ownerUserId, operationId, resolution);
+      const deletedRemotely = pendingConflicts.find((item) => item.operationId === operationId)?.remoteDeleted;
       agendaNotice = resolution === 'use-remote'
-        ? 'Se conservó la versión del otro dispositivo.'
-        : 'Se conservó tu versión y se reintentará la sincronización.';
+        ? deletedRemotely ? 'Se aceptó la eliminación del otro dispositivo.' : 'Se conservó la versión del otro dispositivo.'
+        : deletedRemotely ? 'Se restaurará tu turno y se sincronizará como una nueva alta.' : 'Se conservó tu versión y se reintentará la sincronización.';
       await loadAppointments();
     } catch {
       agendaError = 'No pudimos resolver el conflicto. Tus cambios locales siguen protegidos.';
@@ -697,7 +698,7 @@
               <p>Conservamos ambas versiones. Elegí cuál querés mantener; no vamos a sobrescribir cambios automáticamente.</p>
             </div>
             {#each pendingConflicts as conflict (conflict.operationId)}
-              {#if conflict.remoteSnapshot}
+              {#if conflict.remoteSnapshot || conflict.remoteDeleted}
                 <article class="conflict-comparison">
                   <div class="conflict-version">
                     <strong>Tu versión</strong>
@@ -707,15 +708,20 @@
                     {#if conflict.payload.notes}<small>{conflict.payload.notes}</small>{/if}
                   </div>
                   <div class="conflict-version remote">
-                    <strong>Versión del otro dispositivo</strong>
-                    <span>{conflict.remoteSnapshot.title}</span>
-                    <small>{formatLongDate(dateKey(String(conflict.remoteSnapshot.starts_at)))} · {formatAppointmentTime(String(conflict.remoteSnapshot.starts_at))}</small>
-                    {#if conflict.remoteSnapshot.location}<small>{conflict.remoteSnapshot.location}</small>{/if}
-                    {#if conflict.remoteSnapshot.notes}<small>{conflict.remoteSnapshot.notes}</small>{/if}
+                    {#if conflict.remoteDeleted}
+                      <strong>Eliminado en el otro dispositivo</strong>
+                      <span>El turno ya no existe en el servidor.</span>
+                    {:else if conflict.remoteSnapshot}
+                      <strong>Versión del otro dispositivo</strong>
+                      <span>{conflict.remoteSnapshot.title}</span>
+                      <small>{formatLongDate(dateKey(String(conflict.remoteSnapshot.starts_at)))} · {formatAppointmentTime(String(conflict.remoteSnapshot.starts_at))}</small>
+                      {#if conflict.remoteSnapshot.location}<small>{conflict.remoteSnapshot.location}</small>{/if}
+                      {#if conflict.remoteSnapshot.notes}<small>{conflict.remoteSnapshot.notes}</small>{/if}
+                    {/if}
                   </div>
                   <div class="conflict-actions">
-                    <button class="secondary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'use-remote')}>Usar versión remota</button>
-                    <button class="primary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'keep-local')}>Conservar mi versión</button>
+                    <button class="secondary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'use-remote')}>{conflict.remoteDeleted ? 'Aceptar eliminación' : 'Usar versión remota'}</button>
+                    <button class="primary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'keep-local')}>{conflict.remoteDeleted ? 'Restaurar mi turno' : 'Conservar mi versión'}</button>
                   </div>
                 </article>
               {/if}
