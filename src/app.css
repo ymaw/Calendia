@@ -54,6 +54,20 @@ input:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var
 input:disabled{opacity:.65}
 .field-label-row{display:flex;align-items:center;justify-content:space-between;margin-top:5px}
 .password-field{position:relative}
+.password-strength{margin:2px 0 8px;padding:11px 12px;border:1px solid var(--border);border-radius:11px;background:var(--page-secondary)}
+.strength-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:.75rem}
+.strength-heading strong{color:var(--ink);font-size:.76rem}
+.strength-track{height:6px;margin-top:9px;overflow:hidden;border-radius:999px;background:var(--border)}
+.strength-fill{display:block;height:100%;border-radius:inherit;background:#C45B55;transition:width 180ms ease,background-color 180ms ease}
+.strength-fill.strength-2{background:#D18B45}
+.strength-fill.strength-3{background:#B5A344}
+.strength-fill.strength-4{background:#369A79}
+.strength-fill.strength-5{background:#168B65}
+.password-requirements{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:10px 0 0;padding:0;list-style:none}
+.password-requirements li{display:flex;align-items:flex-start;gap:6px;color:var(--subtle);font-size:.69rem;line-height:1.35}
+.password-requirements li span{flex-shrink:0;font-weight:800}
+.password-requirements li.met{color:var(--accent)}
+@media(max-width:360px){.password-requirements{grid-template-columns:1fr}}
 .password-field input{padding-right:54px}
 .password-toggle{position:absolute;top:4px;right:5px;display:grid;width:42px;height:42px;place-items:center;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer}
 .password-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
