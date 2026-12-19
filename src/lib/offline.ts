@@ -181,15 +181,24 @@ export class OfflineAppointmentRepository {
     const database = await this.databasePromise;
     const encrypted = await encryptValue(database, operation.ownerUserId, operation.payload);
     const transaction = database.transaction(QUEUE_STORE, 'readwrite');
-    transaction.objectStore(QUEUE_STORE).put({
-      operationId: operation.operationId,
-      ownerUserId: operation.ownerUserId,
-      appointmentId: operation.appointmentId,
-      kind: operation.kind,
-      baseVersion: operation.baseVersion,
-      createdAt: operation.createdAt,
-      ...encrypted
-    } satisfies EncryptedQueueRecord);
+    const store = transaction.objectStore(QUEUE_STORE);
+    const getAll = store.getAll() as IDBRequest<EncryptedQueueRecord[]>;
+    getAll.onsuccess = () => {
+      const existing = getAll.result.find((record) =>
+        record.ownerUserId === operation.ownerUserId &&
+        record.appointmentId === operation.appointmentId
+      );
+      store.put({
+        operationId: existing?.operationId ?? operation.operationId,
+        ownerUserId: operation.ownerUserId,
+        appointmentId: operation.appointmentId,
+        // Una alta pendiente absorbe las ediciones/cancelaciones posteriores.
+        kind: existing?.kind === 'create' ? 'create' : operation.kind,
+        baseVersion: existing ? existing.baseVersion : operation.baseVersion,
+        createdAt: existing?.createdAt ?? operation.createdAt,
+        ...encrypted
+      } satisfies EncryptedQueueRecord);
+    };
     await transactionResult(transaction);
   }
 
