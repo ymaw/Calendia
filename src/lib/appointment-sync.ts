@@ -62,6 +62,10 @@ export async function syncPendingAppointments(
   let conflicts = 0;
 
   for (const operation of operations) {
+    if (operation.status === 'conflict') {
+      conflicts += 1;
+      continue;
+    }
     if (operation.ownerUserId !== ownerUserId ||
         operation.payload.owner_user_id !== ownerUserId) continue;
 
@@ -128,8 +132,11 @@ export async function syncPendingAppointments(
           // La respuesta anterior pudo perderse después de que el servidor confirmó el cambio.
           confirmed = remote as AppointmentRow;
         } else if (!lookupError && remote) {
+          await offlineAppointments.markConflict(
+            ownerUserId, operation.operationId, remote as AppointmentRow
+          );
           conflicts += 1;
-          break;
+          continue;
         } else {
           resultError = lookupError ?? new Error('El turno ya no está disponible.');
         }
