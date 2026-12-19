@@ -200,6 +200,200 @@
     }
   }
 
+
+  type Appointment = {
+    id: string;
+    title: string;
+    category: string | null;
+    starts_at: string;
+    time_zone: string;
+    location: string | null;
+    notes: string | null;
+    status: 'scheduled' | 'cancelled' | 'completed';
+    family_member_id: string | null;
+  };
+
+  let appointments = $state<Appointment[]>([]);
+  let loadingAppointments = $state(false);
+  let agendaError = $state('');
+  let agendaNotice = $state('');
+  let visibleMonth = $state(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  let selectedDate = $state(toDateInput(new Date()));
+  let showAppointmentForm = $state(false);
+  let editingAppointmentId = $state<string | null>(null);
+  let formTitle = $state('');
+  let formCategory = $state('');
+  let formDate = $state(toDateInput(new Date()));
+  let formTime = $state('09:00');
+  let formLocation = $state('');
+  let formNotes = $state('');
+  let savingAppointment = $state(false);
+  let showHistory = $state(false);
+
+  function toDateInput(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function dateKey(value: string | Date) {
+    if (value instanceof Date) return toDateInput(value);
+    const date = new Date(value);
+    return toDateInput(date);
+  }
+
+  function formatAppointmentTime(value: string) {
+    return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  }
+
+  function formatLongDate(value: string) {
+    return new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${value}T12:00:00`));
+  }
+
+  let monthTitle = $derived(new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(visibleMonth));
+  let calendarDays = $derived.by(() => {
+    const first = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      const key = toDateInput(date);
+      return {
+        key,
+        number: date.getDate(),
+        inMonth: date.getMonth() === visibleMonth.getMonth(),
+        selected: key === selectedDate,
+        hasAppointments: appointments.some((item) => dateKey(item.starts_at) === key && item.status === 'scheduled')
+      };
+    });
+  });
+  let selectedAppointments = $derived(
+    appointments
+      .filter((item) => dateKey(item.starts_at) === selectedDate)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  );
+  let upcomingAppointments = $derived(
+    appointments
+      .filter((item) => item.status === 'scheduled' && new Date(item.starts_at).getTime() >= new Date().setHours(0, 0, 0, 0))
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .slice(0, 3)
+  );
+  let historyAppointments = $derived(
+    appointments
+      .filter((item) => item.status !== 'scheduled' || new Date(item.starts_at).getTime() < new Date().setHours(0, 0, 0, 0))
+      .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+  );
+
+  async function loadAppointments() {
+    if (!supabase || !session) return;
+    loadingAppointments = true;
+    agendaError = '';
+    const { data, error } = await supabase
+      .from('appointments')
+      .select('id,title,category,starts_at,time_zone,location,notes,status,family_member_id')
+      .order('starts_at', { ascending: true })
+      .limit(500);
+    if (error) {
+      agendaError = 'No pudimos cargar tus turnos. Revisá tu conexión e intentá nuevamente.';
+    } else {
+      appointments = (data ?? []) as Appointment[];
+    }
+    loadingAppointments = false;
+  }
+
+  $effect(() => {
+    const userId = session?.user.id;
+    if (userId) void loadAppointments();
+    else appointments = [];
+  });
+
+  function changeMonth(amount: number) {
+    visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + amount, 1);
+  }
+
+  function selectCalendarDate(date: string) {
+    selectedDate = date;
+    const parsed = new Date(`${date}T12:00:00`);
+    if (parsed.getMonth() !== visibleMonth.getMonth() || parsed.getFullYear() !== visibleMonth.getFullYear()) {
+      visibleMonth = new Date(parsed.getFullYear(), parsed.getMonth(), 1);
+    }
+  }
+
+  function openNewAppointment(date = selectedDate) {
+    editingAppointmentId = null;
+    formTitle = '';
+    formCategory = '';
+    formDate = date;
+    formTime = '09:00';
+    formLocation = '';
+    formNotes = '';
+    showAppointmentForm = true;
+    agendaNotice = '';
+  }
+
+  function openEditAppointment(item: Appointment) {
+    editingAppointmentId = item.id;
+    formTitle = item.title;
+    formCategory = item.category ?? '';
+    const start = new Date(item.starts_at);
+    formDate = toDateInput(start);
+    formTime = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+    formLocation = item.location ?? '';
+    formNotes = item.notes ?? '';
+    showAppointmentForm = true;
+    agendaNotice = '';
+  }
+
+  async function saveAppointment(event: SubmitEvent) {
+    event.preventDefault();
+    if (!supabase || !session || savingAppointment) return;
+    const localStart = new Date(`${formDate}T${formTime}:00`);
+    if (!formTitle.trim() || Number.isNaN(localStart.getTime()) || localStart.getTime() < Date.now() - 60_000) {
+      agendaError = 'Completá el motivo y elegí una fecha y hora válida, posterior al momento actual.';
+      return;
+    }
+    savingAppointment = true;
+    agendaError = '';
+    const payload = {
+      title: formTitle.trim(),
+      category: formCategory.trim() || null,
+      starts_at: localStart.toISOString(),
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Argentina/Buenos_Aires',
+      location: formLocation.trim() || null,
+      notes: formNotes.trim() || null,
+      status: 'scheduled' as const,
+      cancelled_at: null
+    };
+    const result = editingAppointmentId
+      ? await supabase.from('appointments').update(payload).eq('id', editingAppointmentId)
+      : await supabase.from('appointments').insert({ ...payload, owner_user_id: session.user.id });
+    if (result.error) {
+      agendaError = 'No pudimos guardar el turno. Revisá tu conexión e intentá nuevamente.';
+    } else {
+      showAppointmentForm = false;
+      selectedDate = formDate;
+      visibleMonth = new Date(Number(formDate.slice(0, 4)), Number(formDate.slice(5, 7)) - 1, 1);
+      agendaNotice = editingAppointmentId ? 'Actualizamos tu turno.' : 'Agendamos tu turno.';
+      await loadAppointments();
+    }
+    savingAppointment = false;
+  }
+
+  async function cancelAppointment(item: Appointment) {
+    if (!supabase || item.status !== 'scheduled') return;
+    agendaError = '';
+    const { error } = await supabase
+      .from('appointments')
+      .update({ status: 'cancelled', cancelled_at: new Date().toISOString() })
+      .eq('id', item.id);
+    if (error) agendaError = 'No pudimos cancelar el turno. Intentá nuevamente.';
+    else {
+      agendaNotice = 'El turno quedó cancelado.';
+      await loadAppointments();
+    }
+  }
+
   const currentYear = new Date().getFullYear();
 </script>
 
@@ -244,16 +438,159 @@
         <h1>Estamos preparando tu espacio.</h1>
         <p class="auth-description">Falta configurar la conexión pública de Calendia con Supabase en las variables de entorno del despliegue.</p>
       </section>
+    
     {:else if session && mode !== 'update-password'}
-      <section class="auth-card signed-in-card">
-        <div class="welcome-icon" aria-hidden="true">✓</div>
-        <p class="eyebrow">SESIÓN INICIADA</p>
-        <h1>Hola, qué bueno verte.</h1>
-        <p class="auth-description">Tu cuenta de Calendia está conectada.</p>
-        <p class="account-email">{session.user.email}</p>
-        <button class="primary-button" type="button" onclick={signOut} disabled={busy}>{busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
-        <p class="coming-soon">La agenda de turnos estará disponible en la próxima etapa.</p>
+      <section class="agenda-page">
+        <div class="agenda-heading">
+          <div>
+            <p class="eyebrow">TU ESPACIO PERSONAL</p>
+            <h1>Mi agenda</h1>
+            <p class="agenda-subtitle">Organizá tus consultas y tené todo a mano.</p>
+          </div>
+          <button class="primary-button agenda-add" type="button" onclick={() => openNewAppointment()}>
+            <span aria-hidden="true">＋</span> Nuevo turno
+          </button>
+        </div>
+
+        {#if agendaNotice}
+          <div class="agenda-notice" role="status">{agendaNotice}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaNotice = ''}>×</button></div>
+        {/if}
+        {#if agendaError}
+          <div class="agenda-error" role="alert">{agendaError}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaError = ''}>×</button></div>
+        {/if}
+
+        <div class="agenda-layout">
+          <section class="agenda-main-card" aria-label="Calendario de turnos">
+            <div class="calendar-toolbar">
+              <div>
+                <h2>{monthTitle}</h2>
+                <p>Seleccioná un día para ver tus turnos</p>
+              </div>
+              <div class="month-controls">
+                <button type="button" aria-label="Mes anterior" onclick={() => changeMonth(-1)}>‹</button>
+                <button type="button" aria-label="Mes siguiente" onclick={() => changeMonth(1)}>›</button>
+              </div>
+            </div>
+            <div class="calendar-grid calendar-weekdays" aria-hidden="true">
+              {#each ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as weekday}
+                <span>{weekday}</span>
+              {/each}
+            </div>
+            <div class="calendar-grid calendar-days">
+              {#each calendarDays as day (day.key)}
+                <button
+                  class="calendar-day"
+                  class:outside={!day.inMonth}
+                  class:selected={day.selected}
+                  class:has-events={day.hasAppointments}
+                  type="button"
+                  aria-label={day.key}
+                  aria-pressed={day.selected}
+                  onclick={() => selectCalendarDate(day.key)}
+                >
+                  <span>{day.number}</span>
+                  {#if day.hasAppointments}<i aria-hidden="true"></i>{/if}
+                </button>
+              {/each}
+            </div>
+            <div class="calendar-legend"><span></span> Día con turnos programados</div>
+          </section>
+
+          <aside class="agenda-side">
+            <section class="agenda-summary-card">
+              <div class="summary-icon" aria-hidden="true">✦</div>
+              <div><p>Próximos turnos</p><strong>{upcomingAppointments.length}</strong><span>{upcomingAppointments.length === 1 ? 'turno próximo' : 'turnos próximos'}</span></div>
+            </section>
+            <section class="upcoming-card">
+              <div class="section-title-row"><h2>Lo que viene</h2><span>Próximos</span></div>
+              {#if loadingAppointments}
+                <p class="empty-agenda">Cargando tus turnos…</p>
+              {:else if upcomingAppointments.length === 0}
+                <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>Todo despejado</strong><p>Cuando agendes un turno, lo vas a encontrar acá.</p></div>
+              {:else}
+                {#each upcomingAppointments as item (item.id)}
+                  <button class="upcoming-item" type="button" onclick={() => selectCalendarDate(dateKey(item.starts_at))}>
+                    <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
+                    <span class="upcoming-info"><strong>{item.title}</strong><small>{formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
+                    <span class="upcoming-arrow" aria-hidden="true">›</span>
+                  </button>
+                {/each}
+              {/if}
+            </section>
+          </aside>
+        </div>
+
+        <section class="day-appointments">
+          <div class="day-heading">
+            <div><p class="eyebrow">TU DÍA</p><h2>{formatLongDate(selectedDate)}</h2></div>
+            <button class="secondary-button" type="button" onclick={() => openNewAppointment(selectedDate)}>＋ Agregar</button>
+          </div>
+          {#if selectedAppointments.length === 0}
+            <div class="day-empty"><span aria-hidden="true">☼</span><div><strong>No tenés turnos para este día</strong><p>Podés agregar una consulta o elegir otra fecha del calendario.</p></div></div>
+          {:else}
+            <div class="appointment-list">
+              {#each selectedAppointments as item (item.id)}
+                <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
+                  <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
+                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                  {#if item.status === 'scheduled'}
+                    <div class="appointment-actions">
+                      <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
+                      <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
+                    </div>
+                  {/if}
+                </article>
+              {/each}
+            </div>
+          {/if}
+        </section>
+
+        <section class="history-section">
+          <button class="history-toggle" type="button" aria-expanded={showHistory} onclick={() => showHistory = !showHistory}>
+            <span><strong>Historial de turnos</strong><small>Consultas anteriores y canceladas</small></span><span>{showHistory ? '−' : '+'}</span>
+          </button>
+          {#if showHistory}
+            {#if historyAppointments.length === 0}
+              <p class="empty-agenda history-empty">Todavía no hay turnos en tu historial.</p>
+            {:else}
+              <div class="history-list">
+                {#each historyAppointments as item (item.id)}
+                  <div class="history-item"><span>{formatLongDate(dateKey(item.starts_at))}</span><strong>{item.title}</strong><small>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Pendiente'}</small></div>
+                {/each}
+              </div>
+            {/if}
+          {/if}
+        </section>
+
+        <div class="agenda-account">
+          <span>{session.user.email}</span>
+          <button class="text-button" type="button" onclick={signOut} disabled={busy}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
+        </div>
       </section>
+
+      {#if showAppointmentForm}
+        <div class="modal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showAppointmentForm = false; }}>
+          <section class="appointment-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-modal-title">
+            <div class="modal-heading"><div><p class="eyebrow">{editingAppointmentId ? 'ACTUALIZÁ TU AGENDA' : 'NUEVA CONSULTA'}</p><h2 id="appointment-modal-title">{editingAppointmentId ? 'Editar turno' : 'Agendar un turno'}</h2></div><button type="button" aria-label="Cerrar" onclick={() => showAppointmentForm = false}>×</button></div>
+            <form class="appointment-form" onsubmit={saveAppointment}>
+              <label for="appointment-title">Motivo o especialidad</label>
+              <input id="appointment-title" bind:value={formTitle} maxlength="120" placeholder="Ej. Consulta clínica" required />
+              <label for="appointment-category">Categoría <span>(opcional)</span></label>
+              <input id="appointment-category" bind:value={formCategory} maxlength="80" placeholder="Ej. Control, estudio, consulta" />
+              <div class="form-two-columns">
+                <div><label for="appointment-date">Fecha</label><input id="appointment-date" type="date" bind:value={formDate} required /></div>
+                <div><label for="appointment-time">Hora</label><input id="appointment-time" type="time" bind:value={formTime} required /></div>
+              </div>
+              <label for="appointment-location">Lugar <span>(opcional)</span></label>
+              <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Dirección o centro médico" />
+              <label for="appointment-notes">Notas <span>(opcional)</span></label>
+              <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
+              {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
+              <div class="modal-actions"><button class="secondary-button" type="button" onclick={() => showAppointmentForm = false}>Volver</button><button class="primary-button" type="submit" disabled={savingAppointment}>{savingAppointment ? 'Guardando…' : editingAppointmentId ? 'Guardar cambios' : 'Agendar turno'}</button></div>
+            </form>
+          </section>
+        </div>
+      {/if}
     {:else}
       <section class="auth-intro">
         <div class="welcome-icon" aria-hidden="true">
