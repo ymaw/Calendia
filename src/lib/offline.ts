@@ -160,6 +160,59 @@ export class OfflineAppointmentRepository {
     await transactionResult(transaction);
   }
 
+  async savePendingAppointment(operation: PendingAppointmentOperation): Promise<void> {
+    if (!operation.ownerUserId ||
+        operation.payload.owner_user_id !== operation.ownerUserId ||
+        operation.payload.id !== operation.appointmentId) {
+      throw new Error('La operación no pertenece a la cuenta activa.');
+    }
+
+    const database = await this.databasePromise;
+    // El cifrado ocurre antes de abrir la transacción: Web Crypto es asíncrono
+    // y una transacción IndexedDB no debe quedar inactiva mientras se cifra.
+    const encryptedAppointment = await encryptValue(
+      database, operation.ownerUserId, operation.payload
+    );
+    const encryptedOperation = await encryptValue(
+      database, operation.ownerUserId, operation.payload
+    );
+
+    const transaction = database.transaction(
+      [APPOINTMENTS_STORE, QUEUE_STORE],
+      'readwrite'
+    );
+    const appointments = transaction.objectStore(APPOINTMENTS_STORE);
+    const queue = transaction.objectStore(QUEUE_STORE);
+    const existingRequest = queue.getAll() as IDBRequest<EncryptedQueueRecord[]>;
+
+    existingRequest.onsuccess = () => {
+      const existing = existingRequest.result.find((record) =>
+        record.ownerUserId === operation.ownerUserId &&
+        record.appointmentId === operation.appointmentId
+      );
+
+      appointments.put({
+        ownerUserId: operation.ownerUserId,
+        id: operation.appointmentId,
+        ...encryptedAppointment,
+        storedAt: new Date().toISOString()
+      } satisfies CiphertextRecord);
+
+      queue.put({
+        operationId: existing?.operationId ?? operation.operationId,
+        ownerUserId: operation.ownerUserId,
+        appointmentId: operation.appointmentId,
+        // Una alta pendiente absorbe las ediciones/cancelaciones posteriores.
+        kind: existing?.kind === 'create' ? 'create' : operation.kind,
+        baseVersion: existing ? existing.baseVersion : operation.baseVersion,
+        createdAt: existing?.createdAt ?? operation.createdAt,
+        ...encryptedOperation
+      } satisfies EncryptedQueueRecord);
+    };
+
+    await transactionResult(transaction);
+  }
+
   async listAppointments(ownerUserId: string): Promise<OfflineAppointment[]> {
     if (!ownerUserId) return [];
     const database = await this.databasePromise;
