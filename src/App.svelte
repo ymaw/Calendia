@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase, isSupabaseConfigured } from './lib/supabase';
+  import { offlineAppointments } from './lib/offline';
+  import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import type { Session } from '@supabase/supabase-js';
 
   type Theme = 'light' | 'dark';
@@ -107,7 +109,22 @@
       }
     });
 
-    return () => authListener.subscription.unsubscribe();
+    const handleOnline = () => {
+      connectionOnline = true;
+      if (session) void loadAppointments();
+    };
+    const handleOffline = () => {
+      connectionOnline = false;
+      agendaNotice = 'Perdiste la conexión. Los cambios nuevos se guardarán en este dispositivo.';
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      authListener.subscription.unsubscribe();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   });
 
   async function handleSubmit(event: SubmitEvent) {
@@ -182,12 +199,20 @@
 
   async function signOut() {
     if (!supabase || busy) return;
+    const ownerUserId = session?.user.id;
+    if (ownerUserId) {
+      const pending = await offlineAppointments.listPending(ownerUserId);
+      if (pending.length && !window.confirm(
+        `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
+      )) return;
+    }
     busy = true;
     try {
       const { error } = await supabase.auth.signOut();
       if (error) {
         notify('No pudimos cerrar la sesión. Intentá nuevamente.', 'error');
       } else {
+        if (ownerUserId) await offlineAppointments.clearAccount(ownerUserId);
         session = null;
         email = '';
         password = '';
@@ -211,6 +236,9 @@
     notes: string | null;
     status: 'scheduled' | 'cancelled' | 'completed';
     family_member_id: string | null;
+    owner_user_id: string;
+    version: number;
+    cancelled_at: string | null;
   };
 
   let appointments = $state<Appointment[]>([]);
@@ -229,6 +257,9 @@
   let formNotes = $state('');
   let savingAppointment = $state(false);
   let showHistory = $state(false);
+  let syncPendingCount = $state(0);
+  let syncConflictCount = $state(0);
+  let connectionOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
   function toDateInput(date: Date) {
     const year = date.getFullYear();
@@ -287,19 +318,52 @@
 
   async function loadAppointments() {
     if (!supabase || !session) return;
+    const ownerUserId = session.user.id;
     loadingAppointments = true;
     agendaError = '';
-    const { data, error } = await supabase
-      .from('appointments')
-      .select('id,title,category,starts_at,time_zone,location,notes,status,family_member_id')
-      .order('starts_at', { ascending: true })
-      .limit(500);
-    if (error) {
-      agendaError = 'No pudimos cargar tus turnos. Revisá tu conexión e intentá nuevamente.';
-    } else {
-      appointments = (data ?? []) as Appointment[];
+
+    try {
+      const localRows = await offlineAppointments.listAppointments(ownerUserId);
+      if (localRows.length) appointments = localRows as Appointment[];
+    } catch {
+      // Si IndexedDB no está disponible, la agenda puede seguir funcionando online.
     }
-    loadingAppointments = false;
+
+    if (!navigator.onLine) {
+      connectionOnline = false;
+      syncPendingCount = (await offlineAppointments.listPending(ownerUserId).catch(() => [])).length;
+      agendaNotice = 'Estás sin conexión. Mostramos los turnos guardados en este dispositivo.';
+      loadingAppointments = false;
+      return;
+    }
+
+    connectionOnline = true;
+    try {
+      const sync = await syncPendingAppointments(supabase, ownerUserId);
+      syncPendingCount = sync.pending;
+      syncConflictCount = sync.conflicts;
+      if (sync.conflicts) agendaNotice = 'Hay un turno con cambios en otro dispositivo. Conservamos tu versión local para que puedas revisarla.';
+
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+        .order('starts_at', { ascending: true })
+        .limit(500);
+
+      if (error) throw error;
+      const rows = (data ?? []) as Appointment[];
+      appointments = rows;
+      await Promise.all(rows.map((row) => offlineAppointments.saveAppointment(ownerUserId, row)));
+      syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+    } catch {
+      if (!appointments.length) {
+        agendaError = 'No pudimos cargar los turnos. Revisá tu conexión e intentá nuevamente.';
+      } else {
+        agendaNotice = 'No pudimos actualizar desde el servidor. Mostramos los últimos turnos guardados en este dispositivo.';
+      }
+    } finally {
+      loadingAppointments = false;
+    }
   }
 
   $effect(() => {
@@ -353,9 +417,17 @@
       agendaError = 'Completá el motivo y elegí una fecha y hora válida, posterior al momento actual.';
       return;
     }
+
     savingAppointment = true;
     agendaError = '';
-    const payload = {
+    const ownerUserId = session.user.id;
+    const previous = editingAppointmentId
+      ? appointments.find((item) => item.id === editingAppointmentId)
+      : null;
+    const appointment = {
+      id: editingAppointmentId ?? crypto.randomUUID(),
+      owner_user_id: ownerUserId,
+      version: previous?.version ?? 1,
       title: formTitle.trim(),
       category: formCategory.trim() || null,
       starts_at: localStart.toISOString(),
@@ -363,32 +435,125 @@
       location: formLocation.trim() || null,
       notes: formNotes.trim() || null,
       status: 'scheduled' as const,
-      cancelled_at: null
-    };
-    const result = editingAppointmentId
-      ? await supabase.from('appointments').update(payload).eq('id', editingAppointmentId)
-      : await supabase.from('appointments').insert({ ...payload, owner_user_id: session.user.id });
-    if (result.error) {
-      agendaError = 'No pudimos guardar el turno. Revisá tu conexión e intentá nuevamente.';
-    } else {
-      showAppointmentForm = false;
+      cancelled_at: null,
+      family_member_id: previous?.family_member_id ?? null
+    } as Appointment;
+
+    try {
+      if (!navigator.onLine) {
+        await persistAppointmentLocally(
+          ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
+          previous?.version ?? null
+        );
+        appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
+        syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+        agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+      } else if (editingAppointmentId) {
+        const { data, error } = await supabase
+          .from('appointments')
+          .update({
+            title: appointment.title,
+            category: appointment.category,
+            starts_at: appointment.starts_at,
+            time_zone: appointment.time_zone,
+            location: appointment.location,
+            notes: appointment.notes,
+            status: appointment.status,
+            cancelled_at: null
+          })
+          .eq('id', appointment.id)
+          .eq('owner_user_id', ownerUserId)
+          .eq('version', previous?.version ?? 0)
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .maybeSingle();
+
+        if (error) throw error;
+        if (!data) {
+          agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de guardar para evitar sobrescribir cambios.';
+          return;
+        }
+        await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        showAppointmentForm = false;
+        agendaNotice = 'Actualizamos tu turno.';
+      } else {
+        const { data, error } = await supabase
+          .from('appointments')
+          .insert(appointment)
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .single();
+        if (error) throw error;
+        await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        showAppointmentForm = false;
+        agendaNotice = 'Agendamos tu turno.';
+      }
+
+      if (navigator.onLine) await loadAppointments();
+      else {
+        showAppointmentForm = false;
+        appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
+      }
       selectedDate = formDate;
       visibleMonth = new Date(Number(formDate.slice(0, 4)), Number(formDate.slice(5, 7)) - 1, 1);
-      agendaNotice = editingAppointmentId ? 'Actualizamos tu turno.' : 'Agendamos tu turno.';
-      await loadAppointments();
+    } catch (error) {
+      const networkFailure = !navigator.onLine ||
+        (error instanceof Error && /fetch|network|failed to fetch|load failed/i.test(error.message));
+      if (networkFailure) {
+        try {
+          await persistAppointmentLocally(
+            ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
+            previous?.version ?? null
+          );
+          appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
+          syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+          showAppointmentForm = false;
+          agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+          selectedDate = formDate;
+        } catch {
+          agendaError = 'No pudimos guardar el turno localmente. No se guardaron los cambios; verificá el espacio disponible en el dispositivo.';
+        }
+      } else {
+        agendaError = 'No pudimos guardar el turno. Revisá los datos e intentá nuevamente.';
+      }
+    } finally {
+      savingAppointment = false;
     }
-    savingAppointment = false;
   }
 
   async function cancelAppointment(item: Appointment) {
-    if (!supabase || item.status !== 'scheduled') return;
+    if (!supabase || !session || item.status !== 'scheduled') return;
     agendaError = '';
-    const { error } = await supabase
+    const ownerUserId = session.user.id;
+    const cancelled = {
+      ...item,
+      status: 'cancelled' as const,
+      cancelled_at: new Date().toISOString()
+    };
+
+    if (!navigator.onLine) {
+      try {
+        await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version);
+        appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
+        syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+        agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+      } catch {
+        agendaError = 'No pudimos guardar la cancelación en este dispositivo.';
+      }
+      return;
+    }
+
+    const { data, error } = await supabase
       .from('appointments')
-      .update({ status: 'cancelled', cancelled_at: new Date().toISOString() })
-      .eq('id', item.id);
+      .update({ status: 'cancelled', cancelled_at: cancelled.cancelled_at })
+      .eq('id', item.id)
+      .eq('owner_user_id', ownerUserId)
+      .eq('version', item.version)
+      .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+      .maybeSingle();
+
     if (error) agendaError = 'No pudimos cancelar el turno. Intentá nuevamente.';
+    else if (!data) agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de cancelarlo.';
     else {
+      await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
       agendaNotice = 'El turno quedó cancelado.';
       await loadAppointments();
     }
