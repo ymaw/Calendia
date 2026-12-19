@@ -22,13 +22,13 @@ create or replace function private.set_appointment_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   new.updated_at = pg_catalog.now();
   new.version = old.version + 1;
   return new;
 end;
-$;
+$$;
 
 revoke all on function private.set_appointment_updated_at() from public, anon, authenticated;
 
