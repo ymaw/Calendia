@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase, isSupabaseConfigured } from './lib/supabase';
-  import { offlineAppointments } from './lib/offline';
+  import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import type { Session } from '@supabase/supabase-js';
 
@@ -259,7 +259,28 @@
   let showHistory = $state(false);
   let syncPendingCount = $state(0);
   let syncConflictCount = $state(0);
+  let pendingConflicts = $state<PendingAppointmentOperation[]>([]);
   let connectionOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+  async function resolveAppointmentConflict(
+    operationId: string,
+    resolution: 'keep-local' | 'use-remote'
+  ) {
+    const ownerUserId = session?.user.id;
+    if (!ownerUserId || busy) return;
+    busy = true;
+    try {
+      await offlineAppointments.resolveConflict(ownerUserId, operationId, resolution);
+      agendaNotice = resolution === 'use-remote'
+        ? 'Se conservó la versión del otro dispositivo.'
+        : 'Se conservó tu versión y se reintentará la sincronización.';
+      await loadAppointments();
+    } catch {
+      agendaError = 'No pudimos resolver el conflicto. Tus cambios locales siguen protegidos.';
+    } finally {
+      busy = false;
+    }
+  }
 
   function toDateInput(date: Date) {
     const year = date.getFullYear();
@@ -332,6 +353,8 @@
     if (!navigator.onLine) {
       connectionOnline = false;
       const pendingOperations = await offlineAppointments.listPending(ownerUserId).catch(() => []);
+      pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
+      syncConflictCount = pendingConflicts.length;
       const pendingRows = pendingOperations.map((operation) => operation.payload as Appointment);
       const pendingIds = new Set(pendingRows.map((row) => row.id));
       appointments = [
@@ -361,6 +384,8 @@
       const rows = (data ?? []) as Appointment[];
       await Promise.all(rows.map((row) => offlineAppointments.saveAppointment(ownerUserId, row)));
       const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+      pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
+      syncConflictCount = pendingConflicts.length;
       const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
       const pendingIds = new Set(localPending.map((row) => row.id));
       // Una edición pendiente/conflictiva conserva prioridad visual sobre la copia remota.
@@ -662,6 +687,40 @@
         {/if}
         {#if agendaError}
           <div class="agenda-error" role="alert">{agendaError}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaError = ''}>×</button></div>
+        {/if}
+
+        {#if pendingConflicts.length > 0}
+          <section class="conflict-review" aria-labelledby="conflict-review-title">
+            <div>
+              <p class="eyebrow">REVISIÓN NECESARIA</p>
+              <h2 id="conflict-review-title">Un turno cambió en otro dispositivo</h2>
+              <p>Conservamos ambas versiones. Elegí cuál querés mantener; no vamos a sobrescribir cambios automáticamente.</p>
+            </div>
+            {#each pendingConflicts as conflict (conflict.operationId)}
+              {#if conflict.remoteSnapshot}
+                <article class="conflict-comparison">
+                  <div class="conflict-version">
+                    <strong>Tu versión</strong>
+                    <span>{conflict.payload.title}</span>
+                    <small>{formatLongDate(dateKey(String(conflict.payload.starts_at)))} · {formatAppointmentTime(String(conflict.payload.starts_at))}</small>
+                    {#if conflict.payload.location}<small>{conflict.payload.location}</small>{/if}
+                    {#if conflict.payload.notes}<small>{conflict.payload.notes}</small>{/if}
+                  </div>
+                  <div class="conflict-version remote">
+                    <strong>Versión del otro dispositivo</strong>
+                    <span>{conflict.remoteSnapshot.title}</span>
+                    <small>{formatLongDate(dateKey(String(conflict.remoteSnapshot.starts_at)))} · {formatAppointmentTime(String(conflict.remoteSnapshot.starts_at))}</small>
+                    {#if conflict.remoteSnapshot.location}<small>{conflict.remoteSnapshot.location}</small>{/if}
+                    {#if conflict.remoteSnapshot.notes}<small>{conflict.remoteSnapshot.notes}</small>{/if}
+                  </div>
+                  <div class="conflict-actions">
+                    <button class="secondary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'use-remote')}>Usar versión remota</button>
+                    <button class="primary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'keep-local')}>Conservar mi versión</button>
+                  </div>
+                </article>
+              {/if}
+            {/each}
+          </section>
         {/if}
 
         <div class="agenda-layout">
