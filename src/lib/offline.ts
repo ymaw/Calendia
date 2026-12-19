@@ -1,0 +1,268 @@
+export type OfflineOperationKind = 'create' | 'update' | 'cancel';
+
+export type OfflineAppointment = {
+  id: string;
+  owner_user_id: string;
+  version: number;
+  [field: string]: unknown;
+};
+
+export type PendingAppointmentOperation = {
+  operationId: string;
+  ownerUserId: string;
+  appointmentId: string;
+  kind: OfflineOperationKind;
+  baseVersion: number | null;
+  createdAt: string;
+  payload: OfflineAppointment;
+};
+
+type CiphertextRecord = {
+  ownerUserId: string;
+  id: string;
+  iv: ArrayBuffer;
+  ciphertext: ArrayBuffer;
+  storedAt: string;
+};
+
+type EncryptedQueueRecord = {
+  operationId: string;
+  ownerUserId: string;
+  appointmentId: string;
+  kind: OfflineOperationKind;
+  baseVersion: number | null;
+  createdAt: string;
+  iv: ArrayBuffer;
+  ciphertext: ArrayBuffer;
+};
+
+type KeyRecord = {
+  ownerUserId: string;
+  key: CryptoKey;
+};
+
+const DATABASE_NAME = 'calendia-private-offline';
+const DATABASE_VERSION = 1;
+const APPOINTMENTS_STORE = 'appointments';
+const QUEUE_STORE = 'pending-operations';
+const KEYS_STORE = 'account-keys';
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(new Error('No se pudo acceder al almacenamiento local.'));
+  });
+}
+
+function transactionResult(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(new Error('No se pudo completar la operación local.'));
+    transaction.onerror = () => reject(new Error('No se pudo completar la operación local.'));
+  });
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  if (typeof indexedDB === 'undefined' || !globalThis.crypto?.subtle) {
+    return Promise.reject(new Error('Este navegador no permite el almacenamiento local protegido.'));
+  }
+
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(APPOINTMENTS_STORE)) {
+        database.createObjectStore(APPOINTMENTS_STORE, { keyPath: ['ownerUserId', 'id'] });
+      }
+      if (!database.objectStoreNames.contains(QUEUE_STORE)) {
+        database.createObjectStore(QUEUE_STORE, { keyPath: 'operationId' });
+      }
+      if (!database.objectStoreNames.contains(KEYS_STORE)) {
+        database.createObjectStore(KEYS_STORE, { keyPath: 'ownerUserId' });
+      }
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
+    request.onerror = () => reject(new Error('No se pudo abrir el almacenamiento local.'));
+    request.onblocked = () => reject(new Error('Cerrá otras pestañas de Calendia para actualizar el almacenamiento.'));
+  });
+}
+
+async function getOrCreateAccountKey(database: IDBDatabase, ownerUserId: string): Promise<CryptoKey> {
+  const readTransaction = database.transaction(KEYS_STORE, 'readonly');
+  const existing = await requestResult(
+    readTransaction.objectStore(KEYS_STORE).get(ownerUserId) as IDBRequest<KeyRecord | undefined>
+  );
+  await transactionResult(readTransaction);
+  if (existing?.key) return existing.key;
+
+  const generatedKey = await crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+
+  try {
+    const writeTransaction = database.transaction(KEYS_STORE, 'readwrite');
+    writeTransaction.objectStore(KEYS_STORE).add({ ownerUserId, key: generatedKey } satisfies KeyRecord);
+    await transactionResult(writeTransaction);
+    return generatedKey;
+  } catch {
+    // Otra pestaña puede haber creado la clave en paralelo. Recuperamos la clave ganadora.
+    const retryTransaction = database.transaction(KEYS_STORE, 'readonly');
+    const winner = await requestResult(
+      retryTransaction.objectStore(KEYS_STORE).get(ownerUserId) as IDBRequest<KeyRecord | undefined>
+    );
+    await transactionResult(retryTransaction);
+    if (!winner?.key) throw new Error('No se pudo inicializar la protección local de esta cuenta.');
+    return winner.key;
+  }
+}
+
+async function encryptValue(database: IDBDatabase, ownerUserId: string, value: unknown) {
+  const key = await getOrCreateAccountKey(database, ownerUserId);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plaintext = new TextEncoder().encode(JSON.stringify(value));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  return { iv: iv.buffer, ciphertext };
+}
+
+async function decryptValue<T>(
+  database: IDBDatabase,
+  ownerUserId: string,
+  iv: ArrayBuffer,
+  ciphertext: ArrayBuffer
+): Promise<T> {
+  const key = await getOrCreateAccountKey(database, ownerUserId);
+  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+  return JSON.parse(new TextDecoder().decode(plaintext)) as T;
+}
+
+export class OfflineAppointmentRepository {
+  private databasePromise = openDatabase();
+
+  async saveAppointment(ownerUserId: string, appointment: OfflineAppointment): Promise<void> {
+    if (!ownerUserId || appointment.owner_user_id !== ownerUserId || !appointment.id) {
+      throw new Error('El turno no pertenece a la cuenta activa.');
+    }
+    const database = await this.databasePromise;
+    const encrypted = await encryptValue(database, ownerUserId, appointment);
+    const transaction = database.transaction(APPOINTMENTS_STORE, 'readwrite');
+    transaction.objectStore(APPOINTMENTS_STORE).put({
+      ownerUserId,
+      id: appointment.id,
+      ...encrypted,
+      storedAt: new Date().toISOString()
+    } satisfies CiphertextRecord);
+    await transactionResult(transaction);
+  }
+
+  async listAppointments(ownerUserId: string): Promise<OfflineAppointment[]> {
+    if (!ownerUserId) return [];
+    const database = await this.databasePromise;
+    const transaction = database.transaction(APPOINTMENTS_STORE, 'readonly');
+    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\uffff']);
+    const records = await requestResult(
+      transaction.objectStore(APPOINTMENTS_STORE).getAll(range) as IDBRequest<CiphertextRecord[]>
+    );
+    await transactionResult(transaction);
+    return Promise.all(records.map((record) =>
+      decryptValue<OfflineAppointment>(database, ownerUserId, record.iv, record.ciphertext)
+    ));
+  }
+
+  async enqueue(operation: PendingAppointmentOperation): Promise<void> {
+    if (!operation.ownerUserId || operation.payload.owner_user_id !== operation.ownerUserId) {
+      throw new Error('La operación no pertenece a la cuenta activa.');
+    }
+    const database = await this.databasePromise;
+    const encrypted = await encryptValue(database, operation.ownerUserId, operation.payload);
+    const transaction = database.transaction(QUEUE_STORE, 'readwrite');
+    transaction.objectStore(QUEUE_STORE).put({
+      operationId: operation.operationId,
+      ownerUserId: operation.ownerUserId,
+      appointmentId: operation.appointmentId,
+      kind: operation.kind,
+      baseVersion: operation.baseVersion,
+      createdAt: operation.createdAt,
+      ...encrypted
+    } satisfies EncryptedQueueRecord);
+    await transactionResult(transaction);
+  }
+
+  async listPending(ownerUserId: string): Promise<PendingAppointmentOperation[]> {
+    if (!ownerUserId) return [];
+    const database = await this.databasePromise;
+    const transaction = database.transaction(QUEUE_STORE, 'readonly');
+    const records = await requestResult(
+      transaction.objectStore(QUEUE_STORE).getAll() as IDBRequest<EncryptedQueueRecord[]>
+    );
+    await transactionResult(transaction);
+    const owned = records
+      .filter((record) => record.ownerUserId === ownerUserId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return Promise.all(owned.map(async (record) => ({
+      operationId: record.operationId,
+      ownerUserId: record.ownerUserId,
+      appointmentId: record.appointmentId,
+      kind: record.kind,
+      baseVersion: record.baseVersion,
+      createdAt: record.createdAt,
+      payload: await decryptValue<OfflineAppointment>(
+        database, ownerUserId, record.iv, record.ciphertext
+      )
+    })));
+  }
+
+  async removePending(ownerUserId: string, operationId: string): Promise<void> {
+    const database = await this.databasePromise;
+    const transaction = database.transaction(QUEUE_STORE, 'readwrite');
+    const store = transaction.objectStore(QUEUE_STORE);
+    const existing = await requestResult(
+      store.get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>
+    );
+    if (existing?.ownerUserId === ownerUserId) store.delete(operationId);
+    await transactionResult(transaction);
+  }
+
+  async clearAccount(ownerUserId: string): Promise<void> {
+    if (!ownerUserId) return;
+    const database = await this.databasePromise;
+    const transaction = database.transaction(
+      [APPOINTMENTS_STORE, QUEUE_STORE, KEYS_STORE],
+      'readwrite'
+    );
+    const appointments = transaction.objectStore(APPOINTMENTS_STORE);
+    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\uffff']);
+    const appointmentCursor = appointments.openCursor(range);
+    appointmentCursor.onsuccess = () => {
+      const cursor = appointmentCursor.result;
+      if (cursor) {
+        cursor.delete();
+        cursor.continue();
+      }
+    };
+
+    const queue = transaction.objectStore(QUEUE_STORE);
+    const queueCursor = queue.openCursor();
+    queueCursor.onsuccess = () => {
+      const cursor = queueCursor.result;
+      if (cursor) {
+        if ((cursor.value as EncryptedQueueRecord).ownerUserId === ownerUserId) cursor.delete();
+        cursor.continue();
+      }
+    };
+    transaction.objectStore(KEYS_STORE).delete(ownerUserId);
+    await transactionResult(transaction);
+  }
+
+  async close(): Promise<void> {
+    const database = await this.databasePromise;
+    database.close();
+  }
+}
+
+export const offlineAppointments = new OfflineAppointmentRepository();
