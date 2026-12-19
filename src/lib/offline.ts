@@ -343,16 +343,21 @@ export class OfflineAppointmentRepository {
       throw new Error('No encontramos el conflicto para resolverlo.');
     }
 
+    // Resolver/cifrar antes de abrir la transacción: Web Crypto puede ceder el
+    // control y dejar inactiva una transacción IndexedDB abierta.
+    const remote = await decryptValue<OfflineAppointment>(
+      database, ownerUserId, record.remoteIv, record.remoteCiphertext
+    );
+    const encryptedRemote = resolution === 'use-remote'
+      ? await encryptValue(database, ownerUserId, remote)
+      : null;
+
     const transaction = database.transaction(
       [APPOINTMENTS_STORE, QUEUE_STORE],
       'readwrite'
     );
     const queue = transaction.objectStore(QUEUE_STORE);
     if (resolution === 'use-remote') {
-      const remote = await decryptValue<OfflineAppointment>(
-        database, ownerUserId, record.remoteIv, record.remoteCiphertext
-      );
-      const encryptedRemote = await encryptValue(database, ownerUserId, remote);
       transaction.objectStore(APPOINTMENTS_STORE).put({
         ownerUserId,
         id: remote.id,
@@ -363,9 +368,7 @@ export class OfflineAppointmentRepository {
     } else {
       queue.put({
         ...record,
-        baseVersion: (await decryptValue<OfflineAppointment>(
-          database, ownerUserId, record.remoteIv, record.remoteCiphertext
-        )).version,
+        baseVersion: remote.version,
         status: 'pending',
         remoteIv: undefined,
         remoteCiphertext: undefined
