@@ -15,6 +15,8 @@ export type PendingAppointmentOperation = {
   baseVersion: number | null;
   createdAt: string;
   payload: OfflineAppointment;
+  status?: 'pending' | 'conflict';
+  remoteSnapshot?: OfflineAppointment;
 };
 
 type CiphertextRecord = {
@@ -34,6 +36,9 @@ type EncryptedQueueRecord = {
   createdAt: string;
   iv: ArrayBuffer;
   ciphertext: ArrayBuffer;
+  status?: 'pending' | 'conflict';
+  remoteIv?: ArrayBuffer;
+  remoteCiphertext?: ArrayBuffer;
 };
 
 type KeyRecord = {
@@ -273,9 +278,15 @@ export class OfflineAppointmentRepository {
       kind: record.kind,
       baseVersion: record.baseVersion,
       createdAt: record.createdAt,
+      status: record.status ?? 'pending',
       payload: await decryptValue<OfflineAppointment>(
         database, ownerUserId, record.iv, record.ciphertext
-      )
+      ),
+      ...(record.remoteIv && record.remoteCiphertext ? {
+        remoteSnapshot: await decryptValue<OfflineAppointment>(
+          database, ownerUserId, record.remoteIv, record.remoteCiphertext
+        )
+      } : {})
     })));
   }
 
@@ -287,6 +298,79 @@ export class OfflineAppointmentRepository {
       store.get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>
     );
     if (existing?.ownerUserId === ownerUserId) store.delete(operationId);
+    await transactionResult(transaction);
+  }
+
+  async markConflict(
+    ownerUserId: string,
+    operationId: string,
+    remoteSnapshot: OfflineAppointment
+  ): Promise<void> {
+    if (remoteSnapshot.owner_user_id !== ownerUserId) {
+      throw new Error('El turno remoto no pertenece a la cuenta activa.');
+    }
+    const database = await this.databasePromise;
+    const encryptedRemote = await encryptValue(database, ownerUserId, remoteSnapshot);
+    const transaction = database.transaction(QUEUE_STORE, 'readwrite');
+    const store = transaction.objectStore(QUEUE_STORE);
+    const request = store.get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>;
+    request.onsuccess = () => {
+      const existing = request.result;
+      if (!existing || existing.ownerUserId !== ownerUserId) return;
+      store.put({
+        ...existing,
+        status: 'conflict',
+        remoteIv: encryptedRemote.iv,
+        remoteCiphertext: encryptedRemote.ciphertext
+      } satisfies EncryptedQueueRecord);
+    };
+    await transactionResult(transaction);
+  }
+
+  async resolveConflict(
+    ownerUserId: string,
+    operationId: string,
+    resolution: 'keep-local' | 'use-remote'
+  ): Promise<void> {
+    const database = await this.databasePromise;
+    const readTransaction = database.transaction(QUEUE_STORE, 'readonly');
+    const record = await requestResult(
+      readTransaction.objectStore(QUEUE_STORE).get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>
+    );
+    await transactionResult(readTransaction);
+    if (!record || record.ownerUserId !== ownerUserId ||
+        record.status !== 'conflict' || !record.remoteIv || !record.remoteCiphertext) {
+      throw new Error('No encontramos el conflicto para resolverlo.');
+    }
+
+    const transaction = database.transaction(
+      [APPOINTMENTS_STORE, QUEUE_STORE],
+      'readwrite'
+    );
+    const queue = transaction.objectStore(QUEUE_STORE);
+    if (resolution === 'use-remote') {
+      const remote = await decryptValue<OfflineAppointment>(
+        database, ownerUserId, record.remoteIv, record.remoteCiphertext
+      );
+      const encryptedRemote = await encryptValue(database, ownerUserId, remote);
+      transaction.objectStore(APPOINTMENTS_STORE).put({
+        ownerUserId,
+        id: remote.id,
+        ...encryptedRemote,
+        storedAt: new Date().toISOString()
+      } satisfies CiphertextRecord);
+      queue.delete(operationId);
+    } else {
+      queue.put({
+        ...record,
+        baseVersion: (await decryptValue<OfflineAppointment>(
+          database, ownerUserId, record.remoteIv, record.remoteCiphertext
+        )).version,
+        status: 'pending',
+        remoteIv: undefined,
+        remoteCiphertext: undefined
+      } satisfies EncryptedQueueRecord);
+    }
     await transactionResult(transaction);
   }
 
