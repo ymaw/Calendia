@@ -17,6 +17,7 @@ export type PendingAppointmentOperation = {
   payload: OfflineAppointment;
   status?: 'pending' | 'conflict';
   remoteSnapshot?: OfflineAppointment;
+  remoteDeleted?: boolean;
 };
 
 type CiphertextRecord = {
@@ -39,6 +40,7 @@ type EncryptedQueueRecord = {
   status?: 'pending' | 'conflict';
   remoteIv?: ArrayBuffer;
   remoteCiphertext?: ArrayBuffer;
+  remoteDeleted?: boolean;
 };
 
 type KeyRecord = {
@@ -212,6 +214,7 @@ export class OfflineAppointmentRepository {
         baseVersion: existing ? existing.baseVersion : operation.baseVersion,
         createdAt: existing?.createdAt ?? operation.createdAt,
         status: existing?.status ?? 'pending',
+        remoteDeleted: existing?.remoteDeleted ?? false,
         ...(existing?.remoteIv && existing.remoteCiphertext ? {
           remoteIv: existing.remoteIv,
           remoteCiphertext: existing.remoteCiphertext
@@ -291,7 +294,8 @@ export class OfflineAppointmentRepository {
         remoteSnapshot: await decryptValue<OfflineAppointment>(
           database, ownerUserId, record.remoteIv, record.remoteCiphertext
         )
-      } : {})
+      } : {}),
+      remoteDeleted: record.remoteDeleted ?? false
     })));
   }
 
@@ -332,6 +336,19 @@ export class OfflineAppointmentRepository {
     await transactionResult(transaction);
   }
 
+  async markRemoteDeletionConflict(ownerUserId: string, operationId: string): Promise<void> {
+    const database = await this.databasePromise;
+    const transaction = database.transaction(QUEUE_STORE, 'readwrite');
+    const store = transaction.objectStore(QUEUE_STORE);
+    const request = store.get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>;
+    request.onsuccess = () => {
+      const existing = request.result;
+      if (!existing || existing.ownerUserId !== ownerUserId) return;
+      store.put({ ...existing, status: 'conflict', remoteDeleted: true, remoteIv: undefined, remoteCiphertext: undefined } satisfies EncryptedQueueRecord);
+    };
+    await transactionResult(transaction);
+  }
+
   async resolveConflict(
     ownerUserId: string,
     operationId: string,
@@ -343,17 +360,17 @@ export class OfflineAppointmentRepository {
       readTransaction.objectStore(QUEUE_STORE).get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>
     );
     await transactionResult(readTransaction);
-    if (!record || record.ownerUserId !== ownerUserId ||
-        record.status !== 'conflict' || !record.remoteIv || !record.remoteCiphertext) {
+    if (!record || record.ownerUserId !== ownerUserId || record.status !== 'conflict' ||
+        (!record.remoteDeleted && (!record.remoteIv || !record.remoteCiphertext))) {
       throw new Error('No encontramos el conflicto para resolverlo.');
     }
 
     // Resolver/cifrar antes de abrir la transacción: Web Crypto puede ceder el
     // control y dejar inactiva una transacción IndexedDB abierta.
-    const remote = await decryptValue<OfflineAppointment>(
-      database, ownerUserId, record.remoteIv, record.remoteCiphertext
+    const remote = record.remoteDeleted ? null : await decryptValue<OfflineAppointment>(
+      database, ownerUserId, record.remoteIv!, record.remoteCiphertext!
     );
-    const encryptedRemote = resolution === 'use-remote'
+    const encryptedRemote = resolution === 'use-remote' && remote
       ? await encryptValue(database, ownerUserId, remote)
       : null;
 
@@ -363,18 +380,19 @@ export class OfflineAppointmentRepository {
     );
     const queue = transaction.objectStore(QUEUE_STORE);
     if (resolution === 'use-remote') {
-      transaction.objectStore(APPOINTMENTS_STORE).put({
-        ownerUserId,
-        id: remote.id,
-        ...encryptedRemote!,
-        storedAt: new Date().toISOString()
-      } satisfies CiphertextRecord);
+      if (remote && encryptedRemote) {
+        transaction.objectStore(APPOINTMENTS_STORE).put({ ownerUserId, id: remote.id, ...encryptedRemote, storedAt: new Date().toISOString() } satisfies CiphertextRecord);
+      } else if (record.remoteDeleted) {
+        transaction.objectStore(APPOINTMENTS_STORE).delete([ownerUserId, record.appointmentId]);
+      }
       queue.delete(operationId);
     } else {
       queue.put({
         ...record,
-        baseVersion: remote.version,
+        kind: record.remoteDeleted ? 'create' : record.kind,
+        baseVersion: record.remoteDeleted ? null : remote!.version,
         status: 'pending',
+        remoteDeleted: false,
         remoteIv: undefined,
         remoteCiphertext: undefined
       } satisfies EncryptedQueueRecord);
