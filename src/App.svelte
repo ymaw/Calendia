@@ -46,6 +46,9 @@
     if (code.includes('over_email_send_rate_limit') || detail.includes('rate limit') || detail.includes('too many requests')) {
       return 'Se solicitaron demasiados correos en poco tiempo. Esperá unos minutos antes de volver a intentarlo.';
     }
+    if (detail.includes('unauthorized ip address') || detail.includes('525')) {
+      return 'El servicio de correo rechazó la conexión por una restricción de IP autorizadas en Brevo. Estamos revisando la configuración del envío; por ahora no vuelvas a intentar el registro.';
+    }
     if (detail.includes('confirmation') && (detail.includes('email') || detail.includes('mail')) && (detail.includes('send') || detail.includes('smtp'))) {
       return 'La cuenta no pudo completar el envío del correo de confirmación. Esperá un momento y volvé a intentarlo; si persiste, tendremos que revisar el servicio de correo.';
     }
