@@ -24,6 +24,14 @@ function isNetworkFailure(error: unknown): boolean {
   return /fetch|network|failed to fetch|load failed|networkerror/i.test(error.message);
 }
 
+function sameAppointmentContent(remote: AppointmentRow, local: AppointmentRow): boolean {
+  const fields = [
+    'title', 'category', 'starts_at', 'time_zone', 'location',
+    'notes', 'status', 'cancelled_at', 'family_member_id'
+  ] as const;
+  return fields.every((field) => remote[field] === local[field]);
+}
+
 export async function persistAppointmentLocally(
   ownerUserId: string,
   appointment: AppointmentRow,
@@ -115,11 +123,17 @@ export async function syncPendingAppointments(
           .eq('owner_user_id', ownerUserId)
           .maybeSingle();
 
-        if (!lookupError && remote) {
+        if (!lookupError && remote && sameAppointmentContent(
+          remote as AppointmentRow, payload as AppointmentRow
+        )) {
+          // La respuesta anterior pudo perderse después de que el servidor confirmó el cambio.
+          confirmed = remote as AppointmentRow;
+        } else if (!lookupError && remote) {
           conflicts += 1;
           break;
+        } else {
+          resultError = lookupError ?? new Error('El turno ya no está disponible.');
         }
-        resultError = lookupError ?? new Error('El turno ya no está disponible.');
       }
     }
 
