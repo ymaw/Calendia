@@ -292,7 +292,7 @@
   }
 
   async function signOut() {
-    if (!supabase || busy) return;
+    if (!supabase || busy || savingAppointment) return;
     busy = true;
     const ownerUserId = session?.user.id;
     try {
@@ -995,7 +995,7 @@
 
         <div class="agenda-account">
           <span>{session.user.email}</span>
-          <button class="text-button" type="button" onclick={signOut} disabled={busy}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
+          <button class="text-button" type="button" onclick={signOut} disabled={busy || savingAppointment}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
         </div>
       </section>
 
