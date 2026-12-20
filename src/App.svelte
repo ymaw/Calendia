@@ -771,7 +771,7 @@
       } else if (!data) {
         agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de cancelarlo.';
       } else {
-        await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.saveAppointment(ownerUserId, data as Appointment));
         agendaNotice = 'El turno quedó cancelado.';
         await loadAppointments();
       }
