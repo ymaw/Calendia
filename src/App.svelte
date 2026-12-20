@@ -683,7 +683,7 @@
           .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
           .single();
         if (error) throw error;
-        await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.saveAppointment(ownerUserId, data as Appointment));
         showAppointmentForm = false;
         agendaNotice = 'Agendamos tu turno.';
       }
