@@ -167,6 +167,55 @@ export class OfflineAppointmentRepository {
     await transactionResult(transaction);
   }
 
+  async reconcileAppointments(
+    ownerUserId: string,
+    remoteAppointments: OfflineAppointment[],
+    pendingAppointments: OfflineAppointment[]
+  ): Promise<void> {
+    if (!ownerUserId) throw new Error('La cuenta activa no es válida.');
+    const combined = new Map<string, OfflineAppointment>();
+    for (const appointment of remoteAppointments) {
+      if (appointment.owner_user_id !== ownerUserId || !appointment.id) {
+        throw new Error('Se recibió un turno que no pertenece a la cuenta activa.');
+      }
+      combined.set(appointment.id, appointment);
+    }
+    // Las operaciones locales pendientes/conflictivas conservan prioridad visual
+    // y de almacenamiento sobre la última copia del servidor.
+    for (const appointment of pendingAppointments) {
+      if (appointment.owner_user_id !== ownerUserId || !appointment.id) {
+        throw new Error('Se recibió un cambio local que no pertenece a la cuenta activa.');
+      }
+      combined.set(appointment.id, appointment);
+    }
+
+    const database = await this.databasePromise;
+    const encryptedRecords = await Promise.all(
+      [...combined.values()].map(async (appointment) => ({
+        ownerUserId,
+        id: appointment.id,
+        ...await encryptValue(database, ownerUserId, appointment),
+        storedAt: new Date().toISOString()
+      } satisfies CiphertextRecord))
+    );
+
+    // Reemplazo atómico: no quedan turnos remotos eliminados en la caché.
+    const transaction = database.transaction(APPOINTMENTS_STORE, 'readwrite');
+    const store = transaction.objectStore(APPOINTMENTS_STORE);
+    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\\uffff']);
+    const cursorRequest = store.openCursor(range);
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (cursor) {
+        cursor.delete();
+        cursor.continue();
+      } else {
+        for (const record of encryptedRecords) store.put(record);
+      }
+    };
+    await transactionResult(transaction);
+  }
+
   async savePendingAppointment(operation: PendingAppointmentOperation): Promise<void> {
     if (!operation.ownerUserId ||
         operation.payload.owner_user_id !== operation.ownerUserId ||
