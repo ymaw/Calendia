@@ -1084,6 +1084,7 @@
             <div class="auth-options">
               <label class="auth-option"><input type="checkbox" bind:checked={keepSessionSignedIn} /> Mantener sesión iniciada</label>
               <label class="auth-option"><input type="checkbox" bind:checked={rememberCredentials} /> Recordar mis credenciales</label>
+              {#if rememberCredentials}<p class="auth-options-note">El correo se recuerda en este dispositivo. La contraseña queda a cargo del gestor seguro de tu navegador.</p>{/if}
             </div>
           {/if}
 
