@@ -98,7 +98,7 @@ export async function syncPendingAppointments(
           confirmed = existing as AppointmentRow;
         } else if (existing) {
           await offlineAppointments.markConflict(
-            ownerUserId, operation.operationId, existing as AppointmentRow
+            ownerUserId, operation.operationId, existing as AppointmentRow, operation.revision ?? 1
           );
           conflicts += 1;
           continue;
@@ -147,12 +147,12 @@ export async function syncPendingAppointments(
           confirmed = remote as AppointmentRow;
         } else if (!lookupError && remote) {
           await offlineAppointments.markConflict(
-            ownerUserId, operation.operationId, remote as AppointmentRow
+            ownerUserId, operation.operationId, remote as AppointmentRow, operation.revision ?? 1
           );
           conflicts += 1;
           continue;
         } else if (!lookupError && !remote) {
-          await offlineAppointments.markRemoteDeletionConflict(ownerUserId, operation.operationId);
+          await offlineAppointments.markRemoteDeletionConflict(ownerUserId, operation.operationId, operation.revision ?? 1);
           conflicts += 1;
           continue;
         } else {
@@ -162,9 +162,12 @@ export async function syncPendingAppointments(
     }
 
     if (confirmed) {
-      await offlineAppointments.saveAppointment(ownerUserId, confirmed);
-      await offlineAppointments.removePending(ownerUserId, operation.operationId);
-      synced += 1;
+      // La operación pudo ser editada mientras esperábamos al servidor.
+      // Confirmamos y quitamos de la cola solo si sigue siendo la misma revisión.
+      const completed = await offlineAppointments.completePending(
+        ownerUserId, operation, confirmed
+      );
+      if (completed) synced += 1;
       continue;
     }
 
