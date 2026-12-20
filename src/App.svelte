@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase, isSupabaseConfigured } from './lib/supabase';
-  import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
+  import { offlineAppointments } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import { withAccountLock } from './lib/account-lock';
   import type { Session } from '@supabase/supabase-js';
@@ -610,7 +610,7 @@
 
   async function saveAppointment(event: SubmitEvent) {
     event.preventDefault();
-    if (!supabase || !session || savingAppointment) return;
+    if (!supabase || !session || busy || savingAppointment) return;
     const localStart = new Date(`${formDate}T${formTime}:00`);
     if (!formTitle.trim() || Number.isNaN(localStart.getTime()) || localStart.getTime() < Date.now() - 60_000) {
       agendaError = 'Completá el motivo y elegí una fecha y hora válida, posterior al momento actual.';
@@ -719,7 +719,7 @@
   }
 
   async function cancelAppointment(item: Appointment) {
-    if (!supabase || !session || item.status !== 'scheduled') return;
+    if (!supabase || !session || busy || item.status !== 'scheduled') return;
     agendaError = '';
     const ownerUserId = session.user.id;
     const cancelled = {
