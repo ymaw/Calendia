@@ -321,7 +321,7 @@
         const result = await withAccountLock(ownerUserId, 'sync', () =>
           withAccountLock(ownerUserId, 'storage', async () => {
             await offlineAppointments.clearAccount(ownerUserId);
-            return supabase.auth.signOut();
+            return supabase!.auth.signOut();
           })
         );
         error = result.error;
