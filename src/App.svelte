@@ -19,6 +19,7 @@
   let lastActivityAt = Date.now();
   let lastActivityWriteAt = 0;
   let idleTimer: number | undefined;
+  let sessionEnding = false;
   let confirmPassword = $state('');
   let showPassword = $state(false);
   let busy = $state(false);
@@ -134,8 +135,13 @@
   async function expireIdleSession() {
     if (!supabase || !session || busy) return;
     busy = true;
+    sessionEnding = true;
+    const ownerUserId = session.user.id;
     try {
-      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      const result = await withAccountLock(ownerUserId, 'sync', () =>
+        supabase!.auth.signOut({ scope: 'local' })
+      );
+      const { error } = result;
       if (error) {
         notify('No pudimos cerrar la sesión por inactividad. Volvé a intentarlo.', 'error');
         return;
@@ -148,6 +154,7 @@
       syncConflictCount = 0;
       notify('Cerramos tu sesión después de una hora sin actividad. Tus cambios offline cifrados siguen guardados en este dispositivo.', 'info');
     } finally {
+      sessionEnding = false;
       busy = false;
     }
   }
@@ -307,6 +314,7 @@
   async function signOut() {
     if (!supabase || busy || savingAppointment) return;
     busy = true;
+    sessionEnding = true;
     appointmentLoadSequence += 1;
     const ownerUserId = session?.user.id;
     try {
@@ -346,6 +354,7 @@
     } catch {
       notify('No pudimos verificar o eliminar los datos locales de forma segura. La sesión sigue abierta.', 'error');
     } finally {
+      sessionEnding = false;
       busy = false;
     }
   }
@@ -536,7 +545,9 @@
 
     connectionOnline = true;
     try {
-      const sync = await syncPendingAppointments(supabase, ownerUserId);
+      const sync = await syncPendingAppointments(supabase, ownerUserId, () =>
+        !sessionEnding && session?.user.id === ownerUserId
+      );
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       syncPendingCount = sync.pending;
       syncConflictCount = sync.conflicts;
