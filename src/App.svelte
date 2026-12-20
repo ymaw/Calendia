@@ -200,26 +200,44 @@
   async function signOut() {
     if (!supabase || busy) return;
     const ownerUserId = session?.user.id;
+
+    // No cerramos sesión si no podemos verificar la cola: hacerlo podría
+    // dejar cambios pendientes inaccesibles o borrar datos sin consentimiento.
     if (ownerUserId) {
-      const pending = await offlineAppointments.listPending(ownerUserId).catch(() => []);
+      let pending: PendingAppointmentOperation[];
+      try {
+        pending = await offlineAppointments.listPending(ownerUserId);
+      } catch {
+        notify('No pudimos verificar los cambios pendientes. No cerramos tu sesión para proteger tus datos locales.', 'error');
+        return;
+      }
+
       if (pending.length && !window.confirm(
         `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
       )) return;
     }
+
     busy = true;
     try {
+      // Primero purgamos de forma confirmada. Si falla, mantenemos la sesión
+      // activa y evitamos dejar datos locales bajo una cuenta ya desconectada.
+      if (ownerUserId) await offlineAppointments.clearAccount(ownerUserId);
+
       const { error } = await supabase.auth.signOut();
       if (error) {
-        notify('No pudimos cerrar la sesión. Intentá nuevamente.', 'error');
+        notify('Se eliminaron los datos locales de este dispositivo, pero no pudimos cerrar la sesión. Intentá nuevamente.', 'error');
       } else {
-        if (ownerUserId) await offlineAppointments.clearAccount(ownerUserId);
         session = null;
         email = '';
         password = '';
+        appointments = [];
+        pendingConflicts = [];
+        syncPendingCount = 0;
+        syncConflictCount = 0;
         notify('Cerraste tu sesión correctamente.', 'success');
       }
     } catch {
-      notify('No pudimos conectar con el servicio. Revisá tu conexión e intentá nuevamente.', 'error');
+      notify('No pudimos eliminar los datos locales de forma segura. La sesión sigue abierta.', 'error');
     } finally {
       busy = false;
     }
