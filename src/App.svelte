@@ -3,6 +3,7 @@
   import { supabase, isSupabaseConfigured } from './lib/supabase';
   import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
+  import { withAccountLock } from './lib/account-lock';
   import type { Session } from '@supabase/supabase-js';
 
   type Theme = 'light' | 'dark';
@@ -12,6 +13,11 @@
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
+  let keepSessionSignedIn = $state(false);
+  let rememberCredentials = $state(false);
+  let lastActivityAt = Date.now();
+  let lastActivityWriteAt = 0;
+  let idleTimer: number | undefined;
   let confirmPassword = $state('');
   let showPassword = $state(false);
   let busy = $state(false);
@@ -84,24 +90,84 @@
     notify('');
   }
 
+  function readLastActivity(): number {
+    try {
+      const stored = Number(localStorage.getItem('calendia-last-activity'));
+      if (Number.isFinite(stored) && stored > 0) return stored;
+    } catch {
+      // Se utiliza el valor en memoria si el almacenamiento no está disponible.
+    }
+    return lastActivityAt;
+  }
+
+  function recordActivity() {
+    if (!session || keepSessionSignedIn) return;
+    const now = Date.now();
+    lastActivityAt = now;
+    if (now - lastActivityWriteAt < 15000) return;
+    lastActivityWriteAt = now;
+    try { localStorage.setItem('calendia-last-activity', String(now)); } catch { /* El temporizador sigue activo en memoria. */ }
+  }
+
+  function saveLoginPreferences() {
+    try {
+      localStorage.setItem('calendia-keep-session', String(keepSessionSignedIn));
+      localStorage.setItem('calendia-remember-credentials', String(rememberCredentials));
+      if (rememberCredentials) localStorage.setItem('calendia-remembered-email', email.trim());
+      else localStorage.removeItem('calendia-remembered-email');
+    } catch {
+      notify('No pudimos guardar tus preferencias en este dispositivo.', 'info');
+    }
+  }
+
+  async function expireIdleSession() {
+    if (!supabase || !session || busy) return;
+    busy = true;
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) {
+        notify('No pudimos cerrar la sesión por inactividad. Volvé a intentarlo.', 'error');
+        return;
+      }
+      try { localStorage.removeItem('calendia-last-activity'); } catch { /* Ignorado. */ }
+      password = '';
+      appointments = [];
+      pendingConflicts = [];
+      syncPendingCount = 0;
+      syncConflictCount = 0;
+      notify('Cerramos tu sesión después de una hora sin actividad. Tus cambios offline cifrados siguen guardados en este dispositivo.', 'info');
+    } finally {
+      busy = false;
+    }
+  }
+
   onMount(() => {
     let savedTheme: string | null = null;
     try {
       savedTheme = localStorage.getItem('calendia-theme');
+      keepSessionSignedIn = localStorage.getItem('calendia-keep-session') === 'true';
+      rememberCredentials = localStorage.getItem('calendia-remember-credentials') === 'true';
+      if (rememberCredentials) email = localStorage.getItem('calendia-remembered-email') ?? '';
     } catch {
       // Se utiliza la preferencia del sistema.
     }
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : prefersDark ? 'dark' : 'light');
-
     if (!supabase) return;
 
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!error) session = data.session;
+      if (error || !data.session) return;
+      session = data.session;
+      if (!keepSessionSignedIn && Date.now() - readLastActivity() >= 60 * 60 * 1000) {
+        void expireIdleSession();
+      } else if (!keepSessionSignedIn && !readLastActivity()) {
+        recordActivity();
+      }
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
+      if (nextSession && !keepSessionSignedIn && !readLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
         changeMode('update-password');
@@ -109,6 +175,12 @@
       }
     });
 
+    const handleActivity = () => recordActivity();
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'calendia-last-activity' && event.newValue) {
+        lastActivityAt = Number(event.newValue) || lastActivityAt;
+      }
+    };
     const handleOnline = () => {
       connectionOnline = true;
       if (session) void loadAppointments();
@@ -117,13 +189,29 @@
       connectionOnline = false;
       agendaNotice = 'Perdiste la conexión. Los cambios nuevos se guardarán en este dispositivo.';
     };
+    window.addEventListener('pointerdown', handleActivity, { passive: true });
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    window.addEventListener('scroll', handleActivity, { passive: true });
+    window.addEventListener('storage', handleStorage);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    idleTimer = window.setInterval(() => {
+      if (session && !keepSessionSignedIn && Date.now() - readLastActivity() >= 60 * 60 * 1000) {
+        void expireIdleSession();
+      }
+    }, 15000);
 
     return () => {
       authListener.subscription.unsubscribe();
+      window.removeEventListener('pointerdown', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('scroll', handleActivity);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (idleTimer !== undefined) window.clearInterval(idleTimer);
     };
   });
 
@@ -137,6 +225,12 @@
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) notify('No pudimos iniciar sesión. Revisá el correo y la contraseña e intentá nuevamente.', 'error');
+        else {
+          saveLoginPreferences();
+          lastActivityAt = Date.now();
+          lastActivityWriteAt = lastActivityAt;
+          try { localStorage.setItem('calendia-last-activity', String(lastActivityAt)); } catch { /* Temporizador en memoria. */ }
+        }
       } else if (mode === 'signup') {
         if (password.length < 8) {
           notify('La contraseña debe tener al menos 8 caracteres.', 'error');
@@ -199,30 +293,20 @@
 
   async function signOut() {
     if (!supabase || busy) return;
-    const ownerUserId = session?.user.id;
-
-    // No cerramos sesión si no podemos verificar la cola: hacerlo podría
-    // dejar cambios pendientes inaccesibles o borrar datos sin consentimiento.
-    if (ownerUserId) {
-      let pending: PendingAppointmentOperation[];
-      try {
-        pending = await offlineAppointments.listPending(ownerUserId);
-      } catch {
-        notify('No pudimos verificar los cambios pendientes. No cerramos tu sesión para proteger tus datos locales.', 'error');
-        return;
-      }
-
-      if (pending.length && !window.confirm(
-        `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
-      )) return;
-    }
-
     busy = true;
+    const ownerUserId = session?.user.id;
     try {
-      // Primero purgamos de forma confirmada. Si falla, mantenemos la sesión
-      // activa y evitamos dejar datos locales bajo una cuenta ya desconectada.
-      if (ownerUserId) await offlineAppointments.clearAccount(ownerUserId);
-
+      if (ownerUserId) {
+        const pending = await offlineAppointments.listPending(ownerUserId);
+        if (pending.length && !window.confirm(
+          `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
+        )) return;
+        // El bloqueo de sincronización se adquiere antes del de almacenamiento:
+        // ninguna respuesta de red podrá completar escrituras después de la purga.
+        await withAccountLock(ownerUserId, 'sync', () =>
+          withAccountLock(ownerUserId, 'storage', () => offlineAppointments.clearAccount(ownerUserId))
+        );
+      }
       const { error } = await supabase.auth.signOut();
       if (error) {
         notify('Se eliminaron los datos locales de este dispositivo, pero no pudimos cerrar la sesión. Intentá nuevamente.', 'error');
@@ -234,10 +318,11 @@
         pendingConflicts = [];
         syncPendingCount = 0;
         syncConflictCount = 0;
+        try { localStorage.removeItem('calendia-last-activity'); } catch { /* Ignorado. */ }
         notify('Cerraste tu sesión correctamente.', 'success');
       }
     } catch {
-      notify('No pudimos eliminar los datos locales de forma segura. La sesión sigue abierta.', 'error');
+      notify('No pudimos verificar o eliminar los datos locales de forma segura. La sesión sigue abierta.', 'error');
     } finally {
       busy = false;
     }
@@ -303,7 +388,7 @@
     if (!ownerUserId || busy) return;
     busy = true;
     try {
-      await offlineAppointments.resolveConflict(ownerUserId, operationId, resolution);
+      await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.resolveConflict(ownerUserId, operationId, resolution));
       const deletedRemotely = pendingConflicts.find((item) => item.operationId === operationId)?.remoteDeleted;
       agendaNotice = resolution === 'use-remote'
         ? deletedRemotely ? 'Se aceptó la eliminación del otro dispositivo.' : 'Se conservó la versión del otro dispositivo.'
@@ -454,7 +539,7 @@
       const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
       // Sustituimos la caché completa del titular: elimina copias de turnos
       // borrados remotamente y conserva las operaciones locales pendientes.
-      await offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending);
+      await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending));
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const pendingIds = new Set(localPending.map((row) => row.id));
       appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
@@ -586,7 +671,7 @@
           agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de guardar para evitar sobrescribir cambios.';
           return;
         }
-        await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.saveAppointment(ownerUserId, data as Appointment));
         showAppointmentForm = false;
         agendaNotice = 'Actualizamos tu turno.';
       } else {
@@ -965,7 +1050,7 @@
               {/if}
             </div>
             <div class="password-field">
-              <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} autocomplete={mode === 'signup' ? 'new-password' : mode === 'update-password' ? 'new-password' : 'current-password'} placeholder="Mínimo 8 caracteres" minlength="8" required />
+              <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} autocomplete={mode === 'signup' || mode === 'update-password' ? 'new-password' : rememberCredentials ? 'current-password' : 'off'} placeholder="Mínimo 8 caracteres" minlength="8" required />
               <button class="password-toggle" type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onclick={() => showPassword = !showPassword}>
                 {#if showPassword}
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3 21 21M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5.5 0 9 7 9 7a15 15 0 0 1-3 3.8M6.2 6.2C3.9 7.8 3 12 3 12s3.5 7 9 7c1.2 0 2.3-.3 3.3-.8" /></svg>
@@ -993,6 +1078,13 @@
                 </ul>
               </div>
             {/if}
+          {/if}
+
+          {#if mode === 'login'}
+            <div class="auth-options">
+              <label class="auth-option"><input type="checkbox" bind:checked={keepSessionSignedIn} /> Mantener sesión iniciada</label>
+              <label class="auth-option"><input type="checkbox" bind:checked={rememberCredentials} /> Recordar mis credenciales</label>
+            </div>
           {/if}
 
           {#if mode === 'signup' || mode === 'update-password'}
