@@ -206,7 +206,7 @@ export class OfflineAppointmentRepository {
     );
     const store = transaction.objectStore(APPOINTMENTS_STORE);
     const queueRequest = transaction.objectStore(QUEUE_STORE).getAll() as IDBRequest<EncryptedQueueRecord[]>;
-    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\\uffff']);
+    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\uffff']);
     const cursorRequest = store.openCursor(range);
     let queueRecords: EncryptedQueueRecord[] | null = null;
     let cursorFinished = false;
