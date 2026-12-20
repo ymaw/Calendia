@@ -52,8 +52,12 @@ async function persistAppointmentLocallyUnlocked(
 
 async function syncPendingAppointmentsUnlocked(
   client: SupabaseClient,
-  ownerUserId: string
+  ownerUserId: string,
+  isStillActive: () => boolean
 ): Promise<SyncResult> {
+  if (!isStillActive()) {
+    return { synced: 0, pending: (await offlineAppointments.listPending(ownerUserId)).length, conflicts: 0 };
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { synced: 0, pending: (await offlineAppointments.listPending(ownerUserId)).length, conflicts: 0 };
   }
@@ -63,6 +67,7 @@ async function syncPendingAppointmentsUnlocked(
   let conflicts = 0;
 
   for (const operation of operations) {
+    if (!isStillActive()) break;
     if (operation.status === 'conflict') {
       conflicts += 1;
       continue;
@@ -98,9 +103,9 @@ async function syncPendingAppointmentsUnlocked(
         )) {
           confirmed = existing as AppointmentRow;
         } else if (existing) {
-          await offlineAppointments.markConflict(
+          await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.markConflict(
             ownerUserId, operation.operationId, existing as AppointmentRow, operation.revision ?? 1
-          );
+          ));
           conflicts += 1;
           continue;
         } else {
@@ -147,13 +152,13 @@ async function syncPendingAppointmentsUnlocked(
           // La respuesta anterior pudo perderse después de que el servidor confirmó el cambio.
           confirmed = remote as AppointmentRow;
         } else if (!lookupError && remote) {
-          await offlineAppointments.markConflict(
+          await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.markConflict(
             ownerUserId, operation.operationId, remote as AppointmentRow, operation.revision ?? 1
-          );
+          ));
           conflicts += 1;
           continue;
         } else if (!lookupError && !remote) {
-          await offlineAppointments.markRemoteDeletionConflict(ownerUserId, operation.operationId, operation.revision ?? 1);
+          await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.markRemoteDeletionConflict(ownerUserId, operation.operationId, operation.revision ?? 1));
           conflicts += 1;
           continue;
         } else {
@@ -165,8 +170,8 @@ async function syncPendingAppointmentsUnlocked(
     if (confirmed) {
       // La operación pudo ser editada mientras esperábamos al servidor.
       // Confirmamos y quitamos de la cola solo si sigue siendo la misma revisión.
-      const completed = await offlineAppointments.completePending(
-        ownerUserId, operation, confirmed
+      const completed = await withAccountLock(ownerUserId, 'storage', () =>
+        offlineAppointments.completePending(ownerUserId, operation, confirmed!)
       );
       if (completed) synced += 1;
       continue;
@@ -198,9 +203,13 @@ export function persistAppointmentLocally(
 
 export function syncPendingAppointments(
   client: SupabaseClient,
-  ownerUserId: string
+  ownerUserId: string,
+  isStillActive: () => boolean = () => true
 ): Promise<SyncResult> {
-  return withAccountLock(ownerUserId, 'sync', () =>
-    syncPendingAppointmentsUnlocked(client, ownerUserId)
-  );
+  return withAccountLock(ownerUserId, 'sync', async () => {
+    if (!isStillActive()) {
+      return { synced: 0, pending: (await offlineAppointments.listPending(ownerUserId)).length, conflicts: 0 };
+    }
+    return syncPendingAppointmentsUnlocked(client, ownerUserId, isStillActive);
+  });
 }
