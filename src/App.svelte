@@ -715,7 +715,10 @@
           .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
           .single();
         if (error) throw error;
-        await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.saveAppointment(ownerUserId, data as Appointment));
+        await withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        });
         showAppointmentForm = false;
         agendaNotice = 'Agendamos tu turno.';
       }
@@ -734,7 +737,8 @@
         try {
           await persistAppointmentLocally(
             ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
-            previous?.version ?? null
+            previous?.version ?? null,
+            () => session?.user.id === ownerUserId
           );
           appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
           syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
@@ -790,7 +794,7 @@
           (error instanceof Error && /fetch|network|failed to fetch|load failed/i.test(error.message));
         if (networkFailure) {
           try {
-            await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version);
+            await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version, () => session?.user.id === ownerUserId);
             appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
             syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
             agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
