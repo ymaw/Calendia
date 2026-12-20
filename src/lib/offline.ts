@@ -398,8 +398,17 @@ export class OfflineAppointmentRepository {
     let completed = false;
     request.onsuccess = () => {
       const current = request.result;
-      if (!current || current.ownerUserId !== ownerUserId ||
-          (current.revision ?? 1) !== (operation.revision ?? 1)) return;
+      if (!current || current.ownerUserId !== ownerUserId) return;
+      if ((current.revision ?? 1) !== (operation.revision ?? 1)) {
+        // La petición anterior llegó al servidor, pero la cola ya contiene
+        // una edición más nueva. La continuamos desde la versión confirmada.
+        queue.put({
+          ...current,
+          kind: current.kind === 'create' ? 'update' : current.kind,
+          baseVersion: confirmed.version
+        } satisfies EncryptedQueueRecord);
+        return;
+      }
       transaction.objectStore(APPOINTMENTS_STORE).put({
         ownerUserId,
         id: confirmed.id,
