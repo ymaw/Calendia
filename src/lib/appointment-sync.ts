@@ -185,11 +185,15 @@ export function persistAppointmentLocally(
   ownerUserId: string,
   appointment: AppointmentRow,
   kind: PendingAppointmentOperation['kind'],
-  baseVersion: number | null
+  baseVersion: number | null,
+  isStillActive?: () => boolean
 ): Promise<void> {
-  return withAccountLock(ownerUserId, 'storage', () =>
-    persistAppointmentLocallyUnlocked(ownerUserId, appointment, kind, baseVersion)
-  );
+  return withAccountLock(ownerUserId, 'storage', async () => {
+    if (isStillActive && !isStillActive()) {
+      throw new Error('La sesión cambió antes de guardar el turno.');
+    }
+    await persistAppointmentLocallyUnlocked(ownerUserId, appointment, kind, baseVersion);
+  });
 }
 
 export function syncPendingAppointments(
