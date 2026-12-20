@@ -282,6 +282,19 @@
   let pendingConflicts = $state<PendingAppointmentOperation[]>([]);
   let connectionOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
+  async function refreshPendingCount(ownerUserId: string) {
+    try {
+      const operations = await offlineAppointments.listPending(ownerUserId);
+      if (session?.user.id !== ownerUserId) return;
+      pendingConflicts = operations.filter((operation) => operation.status === 'conflict');
+      syncConflictCount = pendingConflicts.length;
+      syncPendingCount = operations.length;
+    } catch {
+      // El guardado local ya fue confirmado; un fallo al refrescar el indicador
+      // no debe presentarse como si el turno no se hubiera guardado.
+    }
+  }
+
   async function resolveAppointmentConflict(
     operationId: string,
     resolution: 'keep-local' | 'use-remote'
@@ -423,6 +436,7 @@
         const { data, error } = await supabase
           .from('appointments')
           .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .eq('owner_user_id', ownerUserId)
           .order('starts_at', { ascending: true })
           .order('id', { ascending: true })
           .range(from, from + pageSize - 1);
@@ -546,7 +560,7 @@
           previous?.version ?? null
         );
         appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
-        syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+        await refreshPendingCount(ownerUserId);
         agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
       } else if (editingAppointmentId) {
         const { data, error } = await supabase
