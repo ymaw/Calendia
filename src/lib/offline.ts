@@ -18,6 +18,7 @@ export type PendingAppointmentOperation = {
   status?: 'pending' | 'conflict';
   remoteSnapshot?: OfflineAppointment;
   remoteDeleted?: boolean;
+  revision?: number;
 };
 
 type CiphertextRecord = {
@@ -41,6 +42,7 @@ type EncryptedQueueRecord = {
   remoteIv?: ArrayBuffer;
   remoteCiphertext?: ArrayBuffer;
   remoteDeleted?: boolean;
+  revision: number;
 };
 
 type KeyRecord = {
@@ -293,6 +295,7 @@ export class OfflineAppointmentRepository {
         createdAt: existing?.createdAt ?? operation.createdAt,
         status: existing?.status ?? 'pending',
         remoteDeleted: existing?.remoteDeleted ?? false,
+        revision: (existing?.revision ?? 0) + 1,
         ...(existing?.remoteIv && existing.remoteCiphertext ? {
           remoteIv: existing.remoteIv,
           remoteCiphertext: existing.remoteCiphertext
@@ -340,6 +343,7 @@ export class OfflineAppointmentRepository {
         kind: existing?.kind === 'create' ? 'create' : operation.kind,
         baseVersion: existing ? existing.baseVersion : operation.baseVersion,
         createdAt: existing?.createdAt ?? operation.createdAt,
+        revision: (existing?.revision ?? 0) + 1,
         ...encrypted
       } satisfies EncryptedQueueRecord);
     };
@@ -373,8 +377,40 @@ export class OfflineAppointmentRepository {
           database, ownerUserId, record.remoteIv, record.remoteCiphertext
         )
       } : {}),
-      remoteDeleted: record.remoteDeleted ?? false
+      remoteDeleted: record.remoteDeleted ?? false,
+      revision: record.revision ?? 1
     })));
+  }
+
+  async completePending(
+    ownerUserId: string,
+    operation: PendingAppointmentOperation,
+    confirmed: OfflineAppointment
+  ): Promise<boolean> {
+    if (confirmed.owner_user_id !== ownerUserId || operation.ownerUserId !== ownerUserId) {
+      throw new Error('El turno confirmado no pertenece a la cuenta activa.');
+    }
+    const database = await this.databasePromise;
+    const encrypted = await encryptValue(database, ownerUserId, confirmed);
+    const transaction = database.transaction([APPOINTMENTS_STORE, QUEUE_STORE], 'readwrite');
+    const queue = transaction.objectStore(QUEUE_STORE);
+    const request = queue.get(operation.operationId) as IDBRequest<EncryptedQueueRecord | undefined>;
+    let completed = false;
+    request.onsuccess = () => {
+      const current = request.result;
+      if (!current || current.ownerUserId !== ownerUserId ||
+          (current.revision ?? 1) !== (operation.revision ?? 1)) return;
+      transaction.objectStore(APPOINTMENTS_STORE).put({
+        ownerUserId,
+        id: confirmed.id,
+        ...encrypted,
+        storedAt: new Date().toISOString()
+      } satisfies CiphertextRecord);
+      queue.delete(operation.operationId);
+      completed = true;
+    };
+    await transactionResult(transaction);
+    return completed;
   }
 
   async removePending(ownerUserId: string, operationId: string): Promise<void> {
@@ -391,7 +427,8 @@ export class OfflineAppointmentRepository {
   async markConflict(
     ownerUserId: string,
     operationId: string,
-    remoteSnapshot: OfflineAppointment
+    remoteSnapshot: OfflineAppointment,
+    expectedRevision?: number
   ): Promise<void> {
     if (remoteSnapshot.owner_user_id !== ownerUserId) {
       throw new Error('El turno remoto no pertenece a la cuenta activa.');
@@ -403,7 +440,8 @@ export class OfflineAppointmentRepository {
     const request = store.get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>;
     request.onsuccess = () => {
       const existing = request.result;
-      if (!existing || existing.ownerUserId !== ownerUserId) return;
+      if (!existing || existing.ownerUserId !== ownerUserId ||
+          (expectedRevision !== undefined && (existing.revision ?? 1) !== expectedRevision)) return;
       store.put({
         ...existing,
         status: 'conflict',
@@ -414,14 +452,15 @@ export class OfflineAppointmentRepository {
     await transactionResult(transaction);
   }
 
-  async markRemoteDeletionConflict(ownerUserId: string, operationId: string): Promise<void> {
+  async markRemoteDeletionConflict(ownerUserId: string, operationId: string, expectedRevision?: number): Promise<void> {
     const database = await this.databasePromise;
     const transaction = database.transaction(QUEUE_STORE, 'readwrite');
     const store = transaction.objectStore(QUEUE_STORE);
     const request = store.get(operationId) as IDBRequest<EncryptedQueueRecord | undefined>;
     request.onsuccess = () => {
       const existing = request.result;
-      if (!existing || existing.ownerUserId !== ownerUserId) return;
+      if (!existing || existing.ownerUserId !== ownerUserId ||
+          (expectedRevision !== undefined && (existing.revision ?? 1) !== expectedRevision)) return;
       store.put({ ...existing, status: 'conflict', remoteDeleted: true, remoteIv: undefined, remoteCiphertext: undefined } satisfies EncryptedQueueRecord);
     };
     await transactionResult(transaction);
