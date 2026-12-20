@@ -28,7 +28,7 @@ export function withAccountLock<T>(
   if (!ownerUserId) return Promise.reject(new Error('La cuenta activa no es válida.'));
   const name = `calendia:${scope}:${ownerUserId}`;
   if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-    return navigator.locks.request<T>(name, { mode: 'exclusive' }, async () => await task());
+    return navigator.locks.request(name, { mode: 'exclusive' }, task as unknown as () => T) as unknown as Promise<T>;
   }
   return withLocalLock(name, task);
 }
