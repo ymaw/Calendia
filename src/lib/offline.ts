@@ -447,6 +447,14 @@ export class OfflineAppointmentRepository {
       }
       queue.delete(operationId);
     } else {
+      if (record.remoteDeleted && restoredLocal && encryptedRestoredLocal) {
+        transaction.objectStore(APPOINTMENTS_STORE).put({
+          ownerUserId,
+          id: record.appointmentId,
+          ...encryptedRestoredLocal,
+          storedAt: new Date().toISOString()
+        } satisfies CiphertextRecord);
+      }
       queue.put({
         ...record,
         kind: record.remoteDeleted ? 'create' : record.kind,
