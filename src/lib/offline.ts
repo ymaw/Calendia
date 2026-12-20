@@ -202,7 +202,7 @@ export class OfflineAppointmentRepository {
     // Reemplazo atómico: no quedan turnos remotos eliminados en la caché.
     const transaction = database.transaction(APPOINTMENTS_STORE, 'readwrite');
     const store = transaction.objectStore(APPOINTMENTS_STORE);
-    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\\uffff']);
+    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\uffff']);
     const cursorRequest = store.openCursor(range);
     cursorRequest.onsuccess = () => {
       const cursor = cursorRequest.result;
