@@ -426,15 +426,16 @@
       if (error) throw error;
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const rows = (data ?? []) as Appointment[];
-      await Promise.all(rows.map((row) => offlineAppointments.saveAppointment(ownerUserId, row)));
-      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const pendingOperations = await offlineAppointments.listPending(ownerUserId);
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
       syncConflictCount = pendingConflicts.length;
       const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
+      // Sustituimos la caché completa del titular: elimina copias de turnos
+      // borrados remotamente y conserva las operaciones locales pendientes.
+      await offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending);
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const pendingIds = new Set(localPending.map((row) => row.id));
-      // Una edición pendiente/conflictiva conserva prioridad visual sobre la copia remota.
       appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
         .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
       syncPendingCount = pendingOperations.length;
