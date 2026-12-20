@@ -307,6 +307,7 @@
   async function signOut() {
     if (!supabase || busy || savingAppointment) return;
     busy = true;
+    appointmentLoadSequence += 1;
     const ownerUserId = session?.user.id;
     try {
       if (ownerUserId) {
@@ -554,7 +555,10 @@
       const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
       // Sustituimos la caché completa del titular: elimina copias de turnos
       // borrados remotamente y conserva las operaciones locales pendientes.
-      await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending));
+      await withAccountLock(ownerUserId, 'storage', async () => {
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+        await offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending);
+      });
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const pendingIds = new Set(localPending.map((row) => row.id));
       appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
