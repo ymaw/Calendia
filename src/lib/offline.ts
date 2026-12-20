@@ -1,5 +1,7 @@
 export type OfflineOperationKind = 'create' | 'update' | 'cancel';
 
+import { getPendingRebaseAfterConfirmation, isExpectedQueueRevision } from './offline-revision';
+
 export type OfflineAppointment = {
   id: string;
   owner_user_id: string;
@@ -399,14 +401,16 @@ export class OfflineAppointmentRepository {
     request.onsuccess = () => {
       const current = request.result;
       if (!current || current.ownerUserId !== ownerUserId) return;
-      if ((current.revision ?? 1) !== (operation.revision ?? 1)) {
+      const rebase = getPendingRebaseAfterConfirmation(
+        current.kind,
+        current.revision,
+        operation.revision ?? 1,
+        confirmed.version
+      );
+      if (rebase) {
         // La petición anterior llegó al servidor, pero la cola ya contiene
         // una edición más nueva. La continuamos desde la versión confirmada.
-        queue.put({
-          ...current,
-          kind: current.kind === 'create' ? 'update' : current.kind,
-          baseVersion: confirmed.version
-        } satisfies EncryptedQueueRecord);
+        queue.put({ ...current, ...rebase } satisfies EncryptedQueueRecord);
         return;
       }
       transaction.objectStore(APPOINTMENTS_STORE).put({
@@ -450,7 +454,7 @@ export class OfflineAppointmentRepository {
     request.onsuccess = () => {
       const existing = request.result;
       if (!existing || existing.ownerUserId !== ownerUserId ||
-          (expectedRevision !== undefined && (existing.revision ?? 1) !== expectedRevision)) return;
+          !isExpectedQueueRevision(existing.revision, expectedRevision)) return;
       store.put({
         ...existing,
         status: 'conflict',
