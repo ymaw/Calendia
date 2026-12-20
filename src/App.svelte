@@ -417,15 +417,22 @@
       syncConflictCount = sync.conflicts;
       if (sync.conflicts) agendaNotice = 'Hay un turno con cambios en otro dispositivo. Conservamos tu versión local para que puedas revisarla.';
 
-      const { data, error } = await supabase
-        .from('appointments')
-        .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
-        .order('starts_at', { ascending: true })
-        .limit(500);
+      const rows: Appointment[] = [];
+      const pageSize = 500;
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from('appointments')
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .order('starts_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
 
-      if (error) throw error;
-      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
-      const rows = (data ?? []) as Appointment[];
+        if (error) throw error;
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+        const page = (data ?? []) as Appointment[];
+        rows.push(...page);
+        if (page.length < pageSize) break;
+      }
       const pendingOperations = await offlineAppointments.listPending(ownerUserId);
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
