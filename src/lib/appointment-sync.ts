@@ -19,7 +19,7 @@ const APPOINTMENT_COLUMNS =
   'id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at';
 
 function isNetworkFailure(error: unknown): boolean {
-  if (!navigator.onLine) return true;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
   if (!(error instanceof Error)) return false;
   return /fetch|network|failed to fetch|load failed|networkerror/i.test(error.message);
 }
@@ -53,7 +53,7 @@ export async function syncPendingAppointments(
   client: SupabaseClient,
   ownerUserId: string
 ): Promise<SyncResult> {
-  if (!navigator.onLine) {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { synced: 0, pending: (await offlineAppointments.listPending(ownerUserId)).length, conflicts: 0 };
   }
 
@@ -81,8 +81,8 @@ export async function syncPendingAppointments(
         .single();
 
       if (error) {
-        // Si el servidor guardó el alta pero se perdió la respuesta, el mismo UUID
-        // permite reconciliar sin crear un segundo turno.
+        // Un alta puede haberse confirmado aunque se haya perdido la respuesta.
+        // Solo se elimina de la cola si el registro remoto coincide con el payload.
         const { data: existing, error: lookupError } = await client
           .from('appointments')
           .select(APPOINTMENT_COLUMNS)
@@ -90,8 +90,21 @@ export async function syncPendingAppointments(
           .eq('owner_user_id', ownerUserId)
           .maybeSingle();
 
-        if (!lookupError && existing) confirmed = existing as AppointmentRow;
-        else resultError = error;
+        if (lookupError) {
+          resultError = lookupError;
+        } else if (existing && sameAppointmentContent(
+          existing as AppointmentRow, payload as AppointmentRow
+        )) {
+          confirmed = existing as AppointmentRow;
+        } else if (existing) {
+          await offlineAppointments.markConflict(
+            ownerUserId, operation.operationId, existing as AppointmentRow
+          );
+          conflicts += 1;
+          continue;
+        } else {
+          resultError = error;
+        }
       } else {
         confirmed = data as AppointmentRow;
       }
@@ -104,6 +117,7 @@ export async function syncPendingAppointments(
         location: payload.location,
         notes: payload.notes,
         status: payload.status,
+        family_member_id: payload.family_member_id,
         cancelled_at: payload.cancelled_at
       };
 
