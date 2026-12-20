@@ -260,6 +260,8 @@
   };
 
   let appointments = $state<Appointment[]>([]);
+  let appointmentsOwnerId: string | null = null;
+  let appointmentLoadSequence = 0;
   let loadingAppointments = $state(false);
   let agendaError = $state('');
   let agendaNotice = $state('');
@@ -359,20 +361,34 @@
   async function loadAppointments() {
     if (!supabase || !session) return;
     const ownerUserId = session.user.id;
+    const loadSequence = ++appointmentLoadSequence;
+
+    // Nunca dejamos visible la agenda de una cuenta anterior mientras carga otra.
+    if (appointmentsOwnerId !== ownerUserId) {
+      appointments = [];
+      pendingConflicts = [];
+      syncPendingCount = 0;
+      syncConflictCount = 0;
+      appointmentsOwnerId = ownerUserId;
+    }
+
     loadingAppointments = true;
     agendaError = '';
 
     try {
       const localRows = await offlineAppointments.listAppointments(ownerUserId);
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       if (localRows.length) appointments = localRows as Appointment[];
     } catch {
       // Si IndexedDB no está disponible, la agenda puede seguir funcionando online.
     }
+    if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
 
     if (!navigator.onLine) {
       connectionOnline = false;
       try {
         const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
         pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
         syncConflictCount = pendingConflicts.length;
         const pendingRows = pendingOperations.map((operation) => operation.payload as Appointment);
@@ -384,9 +400,11 @@
         syncPendingCount = pendingOperations.length;
         agendaNotice = 'Estás sin conexión. Mostramos los turnos guardados en este dispositivo.';
       } catch {
-        agendaError = 'No pudimos verificar los cambios pendientes del dispositivo. No cierres sesión ni borres los datos locales; volvé a intentar cuando el almacenamiento esté disponible.';
+        if (loadSequence === appointmentLoadSequence && session?.user.id === ownerUserId) {
+          agendaError = 'No pudimos verificar los cambios pendientes del dispositivo. No cierres sesión ni borres los datos locales; volvé a intentar cuando el almacenamiento esté disponible.';
+        }
       } finally {
-        loadingAppointments = false;
+        if (loadSequence === appointmentLoadSequence) loadingAppointments = false;
       }
       return;
     }
@@ -394,6 +412,7 @@
     connectionOnline = true;
     try {
       const sync = await syncPendingAppointments(supabase, ownerUserId);
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       syncPendingCount = sync.pending;
       syncConflictCount = sync.conflicts;
       if (sync.conflicts) agendaNotice = 'Hay un turno con cambios en otro dispositivo. Conservamos tu versión local para que puedas revisarla.';
@@ -405,9 +424,12 @@
         .limit(500);
 
       if (error) throw error;
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const rows = (data ?? []) as Appointment[];
       await Promise.all(rows.map((row) => offlineAppointments.saveAppointment(ownerUserId, row)));
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
       syncConflictCount = pendingConflicts.length;
       const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
@@ -417,20 +439,29 @@
         .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
       syncPendingCount = pendingOperations.length;
     } catch {
-      if (!appointments.length) {
-        agendaError = 'No pudimos cargar los turnos. Revisá tu conexión e intentá nuevamente.';
-      } else {
-        agendaNotice = 'No pudimos actualizar desde el servidor. Mostramos los últimos turnos guardados en este dispositivo.';
+      if (loadSequence === appointmentLoadSequence && session?.user.id === ownerUserId) {
+        if (!appointments.length) {
+          agendaError = 'No pudimos cargar los turnos. Revisá tu conexión e intentá nuevamente.';
+        } else {
+          agendaNotice = 'No pudimos actualizar desde el servidor. Mostramos los últimos turnos guardados en este dispositivo.';
+        }
       }
     } finally {
-      loadingAppointments = false;
+      if (loadSequence === appointmentLoadSequence) loadingAppointments = false;
     }
   }
 
   $effect(() => {
     const userId = session?.user.id;
     if (userId) void loadAppointments();
-    else appointments = [];
+    else {
+      appointmentLoadSequence += 1;
+      appointmentsOwnerId = null;
+      appointments = [];
+      pendingConflicts = [];
+      syncPendingCount = 0;
+      syncConflictCount = 0;
+    }
   });
 
   function changeMonth(amount: number) {
