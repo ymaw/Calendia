@@ -180,8 +180,6 @@ export class OfflineAppointmentRepository {
       }
       combined.set(appointment.id, appointment);
     }
-    // Las operaciones locales pendientes/conflictivas conservan prioridad visual
-    // y de almacenamiento sobre la última copia del servidor.
     for (const appointment of pendingAppointments) {
       if (appointment.owner_user_id !== ownerUserId || !appointment.id) {
         throw new Error('Se recibió un cambio local que no pertenece a la cuenta activa.');
@@ -199,18 +197,49 @@ export class OfflineAppointmentRepository {
       } satisfies CiphertextRecord))
     );
 
-    // Reemplazo atómico: no quedan turnos remotos eliminados en la caché.
-    const transaction = database.transaction(APPOINTMENTS_STORE, 'readwrite');
+    // Leemos la cola y reemplazamos la caché dentro de la misma transacción.
+    // Así, un guardado offline que se haya confirmado antes de esta transacción
+    // no desaparece aunque haya ocurrido después de que la UI leyera la cola.
+    const transaction = database.transaction(
+      [APPOINTMENTS_STORE, QUEUE_STORE],
+      'readwrite'
+    );
     const store = transaction.objectStore(APPOINTMENTS_STORE);
-    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\uffff']);
+    const queueRequest = transaction.objectStore(QUEUE_STORE).getAll() as IDBRequest<EncryptedQueueRecord[]>;
+    const range = IDBKeyRange.bound([ownerUserId, ''], [ownerUserId, '\\uffff']);
     const cursorRequest = store.openCursor(range);
+    let queueRecords: EncryptedQueueRecord[] | null = null;
+    let cursorFinished = false;
+    let replacementWritten = false;
+
+    const writeReplacement = () => {
+      if (!cursorFinished || !queueRecords || replacementWritten) return;
+      replacementWritten = true;
+      for (const record of encryptedRecords) store.put(record);
+      for (const pending of queueRecords) {
+        if (pending.ownerUserId !== ownerUserId) continue;
+        store.put({
+          ownerUserId,
+          id: pending.appointmentId,
+          iv: pending.iv,
+          ciphertext: pending.ciphertext,
+          storedAt: new Date().toISOString()
+        } satisfies CiphertextRecord);
+      }
+    };
+
+    queueRequest.onsuccess = () => {
+      queueRecords = queueRequest.result;
+      writeReplacement();
+    };
     cursorRequest.onsuccess = () => {
       const cursor = cursorRequest.result;
       if (cursor) {
         cursor.delete();
         cursor.continue();
       } else {
-        for (const record of encryptedRecords) store.put(record);
+        cursorFinished = true;
+        writeReplacement();
       }
     };
     await transactionResult(transaction);
