@@ -422,6 +422,17 @@ export class OfflineAppointmentRepository {
     const encryptedRemote = resolution === 'use-remote' && remote
       ? await encryptValue(database, ownerUserId, remote)
       : null;
+    const restoredLocal = resolution === 'keep-local' && record.remoteDeleted
+      ? {
+          ...await decryptValue<OfflineAppointment>(
+            database, ownerUserId, record.iv, record.ciphertext
+          ),
+          version: 1
+        }
+      : null;
+    const encryptedRestoredLocal = restoredLocal
+      ? await encryptValue(database, ownerUserId, restoredLocal)
+      : null;
 
     const transaction = database.transaction(
       [APPOINTMENTS_STORE, QUEUE_STORE],
@@ -443,7 +454,8 @@ export class OfflineAppointmentRepository {
         status: 'pending',
         remoteDeleted: false,
         remoteIv: undefined,
-        remoteCiphertext: undefined
+        remoteCiphertext: undefined,
+        ...(encryptedRestoredLocal ?? {})
       } satisfies EncryptedQueueRecord);
     }
     await transactionResult(transaction);
