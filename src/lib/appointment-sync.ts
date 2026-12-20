@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { withAccountLock } from './account-lock';
 import {
   offlineAppointments,
   type OfflineAppointment,
@@ -32,7 +33,7 @@ function sameAppointmentContent(remote: AppointmentRow, local: AppointmentRow): 
   return fields.every((field) => remote[field] === local[field]);
 }
 
-export async function persistAppointmentLocally(
+async function persistAppointmentLocallyUnlocked(
   ownerUserId: string,
   appointment: AppointmentRow,
   kind: PendingAppointmentOperation['kind'],
@@ -49,7 +50,7 @@ export async function persistAppointmentLocally(
   });
 }
 
-export async function syncPendingAppointments(
+async function syncPendingAppointmentsUnlocked(
   client: SupabaseClient,
   ownerUserId: string
 ): Promise<SyncResult> {
@@ -177,4 +178,25 @@ export async function syncPendingAppointments(
 
   const remaining = await offlineAppointments.listPending(ownerUserId);
   return { synced, pending: remaining.length, conflicts };
+}
+
+
+export function persistAppointmentLocally(
+  ownerUserId: string,
+  appointment: AppointmentRow,
+  kind: PendingAppointmentOperation['kind'],
+  baseVersion: number | null
+): Promise<void> {
+  return withAccountLock(ownerUserId, 'storage', () =>
+    persistAppointmentLocallyUnlocked(ownerUserId, appointment, kind, baseVersion)
+  );
+}
+
+export function syncPendingAppointments(
+  client: SupabaseClient,
+  ownerUserId: string
+): Promise<SyncResult> {
+  return withAccountLock(ownerUserId, 'sync', () =>
+    syncPendingAppointmentsUnlocked(client, ownerUserId)
+  );
 }
