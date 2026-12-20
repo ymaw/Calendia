@@ -108,6 +108,11 @@
 
   function recordActivity() {
     if (!session || keepSessionSignedIn) return;
+    // Una interacción posterior al vencimiento no debe reactivar una sesión caducada.
+    if (isSessionExpired(false, readLastActivity())) {
+      void expireIdleSession();
+      return;
+    }
     const now = Date.now();
     lastActivityAt = now;
     if (now - lastActivityWriteAt < 15000) return;
@@ -199,6 +204,7 @@
     window.addEventListener('keydown', handleActivity);
     window.addEventListener('touchstart', handleActivity, { passive: true });
     window.addEventListener('scroll', handleActivity, { passive: true });
+    window.addEventListener('focus', handleActivity);
     window.addEventListener('storage', handleStorage);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -214,6 +220,7 @@
       window.removeEventListener('keydown', handleActivity);
       window.removeEventListener('touchstart', handleActivity);
       window.removeEventListener('scroll', handleActivity);
+      window.removeEventListener('focus', handleActivity);
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
