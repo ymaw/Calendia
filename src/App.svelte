@@ -4,6 +4,7 @@
   import { offlineAppointments } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import { withAccountLock } from './lib/account-lock';
+  import { isSessionExpired, SESSION_IDLE_TIMEOUT_MS } from './lib/session-policy';
   import type { Session } from '@supabase/supabase-js';
 
   type Theme = 'light' | 'dark';
@@ -100,6 +101,11 @@
     return lastActivityAt;
   }
 
+  function hasStoredLastActivity(): boolean {
+    try { return Number(localStorage.getItem('calendia-last-activity')) > 0; }
+    catch { return false; }
+  }
+
   function recordActivity() {
     if (!session || keepSessionSignedIn) return;
     const now = Date.now();
@@ -158,16 +164,16 @@
     void supabase.auth.getSession().then(({ data, error }) => {
       if (error || !data.session) return;
       session = data.session;
-      if (!keepSessionSignedIn && Date.now() - readLastActivity() >= 60 * 60 * 1000) {
+      if (isSessionExpired(keepSessionSignedIn, readLastActivity())) {
         void expireIdleSession();
-      } else if (!keepSessionSignedIn && !readLastActivity()) {
+      } else if (!keepSessionSignedIn && !hasStoredLastActivity()) {
         recordActivity();
       }
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
-      if (nextSession && !keepSessionSignedIn && !readLastActivity()) recordActivity();
+      if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
         changeMode('update-password');
@@ -197,10 +203,10 @@
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     idleTimer = window.setInterval(() => {
-      if (session && !keepSessionSignedIn && Date.now() - readLastActivity() >= 60 * 60 * 1000) {
+      if (session && isSessionExpired(keepSessionSignedIn, readLastActivity())) {
         void expireIdleSession();
       }
-    }, 15000);
+    }, Math.min(15000, SESSION_IDLE_TIMEOUT_MS / 4));
 
     return () => {
       authListener.subscription.unsubscribe();
