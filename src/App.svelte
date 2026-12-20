@@ -310,18 +310,26 @@
     appointmentLoadSequence += 1;
     const ownerUserId = session?.user.id;
     try {
+      let error: Error | null = null;
       if (ownerUserId) {
         const pending = await offlineAppointments.listPending(ownerUserId);
         if (pending.length && !window.confirm(
           `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
         )) return;
-        // El bloqueo de sincronización se adquiere antes del de almacenamiento:
-        // ninguna respuesta de red podrá completar escrituras después de la purga.
-        await withAccountLock(ownerUserId, 'sync', () =>
-          withAccountLock(ownerUserId, 'storage', () => offlineAppointments.clearAccount(ownerUserId))
+        // Mantenemos ambos bloqueos hasta que Supabase confirme el cierre.
+        // Las escrituras que esperaban el bloqueo comprobarán que la sesión siga activa.
+        const result = await withAccountLock(ownerUserId, 'sync', () =>
+          withAccountLock(ownerUserId, 'storage', async () => {
+            await offlineAppointments.clearAccount(ownerUserId);
+            return supabase.auth.signOut();
+          })
         );
+        error = result.error;
+      } else {
+        const result = await supabase.auth.signOut();
+        error = result.error;
       }
-      const { error } = await supabase.auth.signOut();
+
       if (error) {
         notify('Se eliminaron los datos locales de este dispositivo, pero no pudimos cerrar la sesión. Intentá nuevamente.', 'error');
       } else {
@@ -403,7 +411,10 @@
     busy = true;
     try {
       await withAccountLock(ownerUserId, 'sync', () =>
-        withAccountLock(ownerUserId, 'storage', () => offlineAppointments.resolveConflict(ownerUserId, operationId, resolution))
+        withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.resolveConflict(ownerUserId, operationId, resolution);
+        })
       );
       const deletedRemotely = pendingConflicts.find((item) => item.operationId === operationId)?.remoteDeleted;
       agendaNotice = resolution === 'use-remote'
@@ -661,7 +672,8 @@
       if (!navigator.onLine) {
         await persistAppointmentLocally(
           ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
-          previous?.version ?? null
+          previous?.version ?? null,
+          () => session?.user.id === ownerUserId
         );
         appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
         await refreshPendingCount(ownerUserId);
@@ -690,7 +702,10 @@
           agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de guardar para evitar sobrescribir cambios.';
           return;
         }
-        await withAccountLock(ownerUserId, 'storage', () => offlineAppointments.saveAppointment(ownerUserId, data as Appointment));
+        await withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        });
         showAppointmentForm = false;
         agendaNotice = 'Actualizamos tu turno.';
       } else {
@@ -751,7 +766,7 @@
   
       if (!navigator.onLine) {
         try {
-          await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version);
+          await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version, () => session?.user.id === ownerUserId);
           appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
           syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
           agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
