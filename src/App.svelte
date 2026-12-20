@@ -371,18 +371,23 @@
 
     if (!navigator.onLine) {
       connectionOnline = false;
-      const pendingOperations = await offlineAppointments.listPending(ownerUserId).catch(() => []);
-      pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
-      syncConflictCount = pendingConflicts.length;
-      const pendingRows = pendingOperations.map((operation) => operation.payload as Appointment);
-      const pendingIds = new Set(pendingRows.map((row) => row.id));
-      appointments = [
-        ...appointments.filter((row) => !pendingIds.has(row.id)),
-        ...pendingRows
-      ].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-      syncPendingCount = pendingOperations.length;
-      agendaNotice = 'Estás sin conexión. Mostramos los turnos guardados en este dispositivo.';
-      loadingAppointments = false;
+      try {
+        const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+        pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
+        syncConflictCount = pendingConflicts.length;
+        const pendingRows = pendingOperations.map((operation) => operation.payload as Appointment);
+        const pendingIds = new Set(pendingRows.map((row) => row.id));
+        appointments = [
+          ...appointments.filter((row) => !pendingIds.has(row.id)),
+          ...pendingRows
+        ].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+        syncPendingCount = pendingOperations.length;
+        agendaNotice = 'Estás sin conexión. Mostramos los turnos guardados en este dispositivo.';
+      } catch {
+        agendaError = 'No pudimos verificar los cambios pendientes del dispositivo. No cierres sesión ni borres los datos locales; volvé a intentar cuando el almacenamiento esté disponible.';
+      } finally {
+        loadingAppointments = false;
+      }
       return;
     }
 
