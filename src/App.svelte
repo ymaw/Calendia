@@ -388,7 +388,6 @@
   let newFamilyName = $state('');
   let familyBusy = $state(false);
   let familyError = $state('');
-  let formFamilyMemberId = $state('');
   let appointments = $state<Appointment[]>([]);
   let appointmentsOwnerId: string | null = null;
   let appointmentLoadSequence = 0;
