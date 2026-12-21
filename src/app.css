@@ -353,3 +353,9 @@ input:disabled{opacity:.65}
     grid-template-columns: 1fr;
   }
 }
+
+/* Opciones compactas del formulario de acceso: no heredar el tamaño de los campos de texto. */
+.auth-options{display:grid;gap:10px;margin:8px 0 2px}
+.auth-options .auth-option{display:flex;align-items:center;gap:9px;margin:0;color:var(--ink);font-size:.8rem;font-weight:550;line-height:1.35;cursor:pointer}
+.auth-options .auth-option input[type="checkbox"]{appearance:auto;width:17px;height:17px;min-width:17px;min-height:17px;flex:0 0 17px;margin:0;padding:0;border-radius:4px;accent-color:var(--brand);cursor:pointer}
+.auth-options .auth-options-note{margin:0 0 0 26px;color:var(--muted);font-size:.72rem;line-height:1.45}
