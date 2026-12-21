@@ -381,3 +381,39 @@ input:disabled{opacity:.65}
  .calendar-toggle{align-items:flex-start;padding:13px 14px}
  .calendar-toggle-action{font-size:.72rem}
 }
+
+
+/* Gestión de familiares: sección compacta y coherente con la agenda. */
+.family-section {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.family-section .section-title-row { margin: 0; }
+.family-section .section-title-row p {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.family-add-row { display: flex; align-items: center; gap: 0.6rem; }
+.family-add-row input { min-width: 0; flex: 1; }
+.family-add-row .primary-button { white-space: nowrap; }
+.family-section ul { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.family-section li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+@media (max-width: 540px) {
+  .family-section { padding: 0.9rem; }
+  .family-add-row { align-items: stretch; }
+}
