@@ -250,3 +250,135 @@ input:disabled{opacity:.65}
  .calendar-day{border-radius:9px;font-size:.8rem}
  .form-two-columns{grid-template-columns:1fr}
 }
+
+
+.agenda-sync-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.9rem 0;
+  color: var(--muted, #64748b);
+  font-size: 0.82rem;
+}
+
+.sync-indicator {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 0.5rem;
+  border-radius: 50%;
+  background: #269b72;
+}
+
+.sync-indicator.offline,
+.sync-indicator.pending {
+  background: #d99a32;
+}
+
+.sync-indicator.conflict {
+  background: #c65c5c;
+}
+
+
+.conflict-review {
+  display: grid;
+  gap: 1rem;
+  margin: 1.25rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--border, #dce4ef);
+  border-radius: 1rem;
+  background: var(--surface, #fff);
+}
+
+.conflict-review h2 {
+  margin: 0.2rem 0 0.35rem;
+  font-size: 1.1rem;
+}
+
+.conflict-review > div > p:last-child {
+  margin: 0;
+  color: var(--muted, #64748b);
+  font-size: 0.92rem;
+}
+
+.conflict-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.conflict-version {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border, #dce4ef);
+  border-radius: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.conflict-version > strong {
+  font-size: 0.88rem;
+}
+
+.conflict-version > span {
+  font-weight: 650;
+}
+
+.conflict-version > small {
+  color: var(--muted, #64748b);
+  line-height: 1.4;
+}
+
+.conflict-version.remote {
+  background: var(--surface-soft, #f5f7fb);
+}
+
+.conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 620px) {
+  .conflict-comparison {
+    grid-template-columns: 1fr;
+  }
+
+  .conflict-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Opciones compactas del formulario de acceso: no heredar el tamaño de los campos de texto. */
+.auth-options{display:grid;gap:10px;margin:8px 0 2px}
+.auth-options .auth-option{display:flex;align-items:center;gap:9px;margin:0;color:var(--ink);font-size:.8rem;font-weight:550;line-height:1.35;cursor:pointer}
+.auth-options .auth-option input[type="checkbox"]{appearance:auto;width:17px;height:17px;min-width:17px;min-height:17px;flex:0 0 17px;margin:0;padding:0;border-radius:4px;accent-color:var(--brand);cursor:pointer}
+.auth-options .auth-options-note{margin:0 0 0 26px;color:var(--muted);font-size:.72rem;line-height:1.45}
+
+
+/* Jerarquía de la agenda: primero los próximos turnos, luego el día y el calendario bajo demanda. */
+.agenda-overview{display:grid;gap:14px;margin-top:18px}
+.agenda-overview .agenda-summary-card{padding:14px 17px;box-shadow:none}
+.agenda-overview .upcoming-card{padding:18px 20px;box-shadow:none}
+.agenda-overview .section-title-row h2{font-size:1.05rem}
+.agenda-overview .upcoming-item{padding:13px 2px}
+.day-appointments{margin-top:16px}
+.calendar-section{margin-top:16px;overflow:hidden;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:var(--shadow)}
+.calendar-toggle{display:flex;width:100%;min-height:66px;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.calendar-toggle>span:first-child{display:grid;gap:4px}
+.calendar-toggle strong{font-size:.9rem}
+.calendar-toggle small{color:var(--subtle);font-size:.73rem}
+.calendar-toggle-action{color:var(--brand);font-size:.78rem;font-weight:700;white-space:nowrap}
+.calendar-section .agenda-main-card{border:0;border-top:1px solid var(--border);border-radius:0;box-shadow:none}
+@media(max-width:540px){
+ .agenda-overview{gap:11px}
+ .agenda-overview .agenda-summary-card{padding:12px 14px}
+ .agenda-overview .upcoming-card{padding:15px}
+ .calendar-toggle{align-items:flex-start;padding:13px 14px}
+ .calendar-toggle-action{font-size:.72rem}
+}

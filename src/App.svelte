@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase, isSupabaseConfigured } from './lib/supabase';
+  import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
+  import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
+  import { withAccountLock } from './lib/account-lock';
+  import { isSessionExpired, latestActivityTimestamp, SESSION_IDLE_TIMEOUT_MS } from './lib/session-policy';
   import type { Session } from '@supabase/supabase-js';
 
   type Theme = 'light' | 'dark';
@@ -10,6 +14,12 @@
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
+  let keepSessionSignedIn = $state(false);
+  let rememberCredentials = $state(false);
+  let lastActivityAt = Date.now();
+  let lastActivityWriteAt = 0;
+  let idleTimer: number | undefined;
+  let sessionEnding = false;
   let confirmPassword = $state('');
   let showPassword = $state(false);
   let busy = $state(false);
@@ -82,24 +92,105 @@
     notify('');
   }
 
+  function readLastActivity(): number {
+    let stored = 0;
+    try {
+      stored = Number(localStorage.getItem('calendia-last-activity'));
+    } catch {
+      // Se utiliza el valor en memoria si el almacenamiento no está disponible.
+    }
+    return latestActivityTimestamp(stored, lastActivityAt);
+  }
+
+  function hasStoredLastActivity(): boolean {
+    try { return Number(localStorage.getItem('calendia-last-activity')) > 0; }
+    catch { return false; }
+  }
+
+  function recordActivity() {
+    if (!session || keepSessionSignedIn) return;
+    // Una interacción posterior al vencimiento no debe reactivar una sesión caducada.
+    if (isSessionExpired(false, readLastActivity())) {
+      void expireIdleSession();
+      return;
+    }
+    const now = Date.now();
+    lastActivityAt = now;
+    if (now - lastActivityWriteAt < 15000) return;
+    lastActivityWriteAt = now;
+    try { localStorage.setItem('calendia-last-activity', String(now)); } catch { /* El temporizador sigue activo en memoria. */ }
+  }
+
+  function saveLoginPreferences() {
+    try {
+      localStorage.setItem('calendia-keep-session', String(keepSessionSignedIn));
+      localStorage.setItem('calendia-remember-credentials', String(rememberCredentials));
+      if (rememberCredentials) localStorage.setItem('calendia-remembered-email', email.trim());
+      else localStorage.removeItem('calendia-remembered-email');
+    } catch {
+      notify('No pudimos guardar tus preferencias en este dispositivo.', 'info');
+    }
+  }
+
+  async function expireIdleSession() {
+    if (!supabase || !session || busy) return;
+    busy = true;
+    sessionEnding = true;
+    const ownerUserId = session.user.id;
+    try {
+      const result = await withAccountLock(ownerUserId, 'sync', () =>
+        supabase!.auth.signOut({ scope: 'local' })
+      );
+      const { error } = result;
+      if (error) {
+        notify('No pudimos cerrar la sesión por inactividad. Volvé a intentarlo.', 'error');
+        return;
+      }
+      try { localStorage.removeItem('calendia-last-activity'); } catch { /* Ignorado. */ }
+      password = '';
+      appointments = [];
+      pendingConflicts = [];
+      syncPendingCount = 0;
+      syncConflictCount = 0;
+      notify('Cerramos tu sesión después de una hora sin actividad. Tus cambios offline cifrados siguen guardados en este dispositivo.', 'info');
+    } finally {
+      sessionEnding = false;
+      busy = false;
+    }
+  }
+
   onMount(() => {
     let savedTheme: string | null = null;
     try {
       savedTheme = localStorage.getItem('calendia-theme');
+      const storedLastActivity = Number(localStorage.getItem('calendia-last-activity'));
+      if (Number.isFinite(storedLastActivity) && storedLastActivity > 0) {
+        lastActivityAt = storedLastActivity;
+        lastActivityWriteAt = storedLastActivity;
+      }
+      keepSessionSignedIn = localStorage.getItem('calendia-keep-session') === 'true';
+      rememberCredentials = localStorage.getItem('calendia-remember-credentials') === 'true';
+      if (rememberCredentials) email = localStorage.getItem('calendia-remembered-email') ?? '';
     } catch {
       // Se utiliza la preferencia del sistema.
     }
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : prefersDark ? 'dark' : 'light');
-
     if (!supabase) return;
 
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (!error) session = data.session;
+      if (error || !data.session) return;
+      session = data.session;
+      if (isSessionExpired(keepSessionSignedIn, readLastActivity())) {
+        void expireIdleSession();
+      } else if (!keepSessionSignedIn && !hasStoredLastActivity()) {
+        recordActivity();
+      }
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
+      if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
         changeMode('update-password');
@@ -107,7 +198,46 @@
       }
     });
 
-    return () => authListener.subscription.unsubscribe();
+    const handleActivity = () => recordActivity();
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'calendia-last-activity' && event.newValue) {
+        lastActivityAt = latestActivityTimestamp(Number(event.newValue), lastActivityAt);
+      }
+    };
+    const handleOnline = () => {
+      connectionOnline = true;
+      if (session) void loadAppointments();
+    };
+    const handleOffline = () => {
+      connectionOnline = false;
+      agendaNotice = 'Perdiste la conexión. Los cambios nuevos se guardarán en este dispositivo.';
+    };
+    window.addEventListener('pointerdown', handleActivity, { passive: true });
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
+    window.addEventListener('scroll', handleActivity, { passive: true });
+    window.addEventListener('focus', handleActivity);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    idleTimer = window.setInterval(() => {
+      if (session && isSessionExpired(keepSessionSignedIn, readLastActivity())) {
+        void expireIdleSession();
+      }
+    }, Math.min(15000, SESSION_IDLE_TIMEOUT_MS / 4));
+
+    return () => {
+      authListener.subscription.unsubscribe();
+      window.removeEventListener('pointerdown', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('scroll', handleActivity);
+      window.removeEventListener('focus', handleActivity);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (idleTimer !== undefined) window.clearInterval(idleTimer);
+    };
   });
 
   async function handleSubmit(event: SubmitEvent) {
@@ -120,6 +250,12 @@
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) notify('No pudimos iniciar sesión. Revisá el correo y la contraseña e intentá nuevamente.', 'error');
+        else {
+          saveLoginPreferences();
+          lastActivityAt = Date.now();
+          lastActivityWriteAt = lastActivityAt;
+          try { localStorage.setItem('calendia-last-activity', String(lastActivityAt)); } catch { /* Temporizador en memoria. */ }
+        }
       } else if (mode === 'signup') {
         if (password.length < 8) {
           notify('La contraseña debe tener al menos 8 caracteres.', 'error');
@@ -181,21 +317,49 @@
   }
 
   async function signOut() {
-    if (!supabase || busy) return;
+    if (!supabase || busy || savingAppointment) return;
     busy = true;
+    sessionEnding = true;
+    appointmentLoadSequence += 1;
+    const ownerUserId = session?.user.id;
     try {
-      const { error } = await supabase.auth.signOut();
+      let error: Error | null = null;
+      if (ownerUserId) {
+        const pending = await offlineAppointments.listPending(ownerUserId);
+        if (pending.length && !window.confirm(
+          `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
+        )) return;
+        // Mantenemos ambos bloqueos hasta que Supabase confirme el cierre.
+        // Las escrituras que esperaban el bloqueo comprobarán que la sesión siga activa.
+        const result = await withAccountLock(ownerUserId, 'sync', () =>
+          withAccountLock(ownerUserId, 'storage', async () => {
+            await offlineAppointments.clearAccount(ownerUserId);
+            return supabase!.auth.signOut();
+          })
+        );
+        error = result.error;
+      } else {
+        const result = await supabase.auth.signOut();
+        error = result.error;
+      }
+
       if (error) {
-        notify('No pudimos cerrar la sesión. Intentá nuevamente.', 'error');
+        notify('Se eliminaron los datos locales de este dispositivo, pero no pudimos cerrar la sesión. Intentá nuevamente.', 'error');
       } else {
         session = null;
         email = '';
         password = '';
+        appointments = [];
+        pendingConflicts = [];
+        syncPendingCount = 0;
+        syncConflictCount = 0;
+        try { localStorage.removeItem('calendia-last-activity'); } catch { /* Ignorado. */ }
         notify('Cerraste tu sesión correctamente.', 'success');
       }
     } catch {
-      notify('No pudimos conectar con el servicio. Revisá tu conexión e intentá nuevamente.', 'error');
+      notify('No pudimos verificar o eliminar los datos locales de forma segura. La sesión sigue abierta.', 'error');
     } finally {
+      sessionEnding = false;
       busy = false;
     }
   }
@@ -211,9 +375,14 @@
     notes: string | null;
     status: 'scheduled' | 'cancelled' | 'completed';
     family_member_id: string | null;
+    owner_user_id: string;
+    version: number;
+    cancelled_at: string | null;
   };
 
   let appointments = $state<Appointment[]>([]);
+  let appointmentsOwnerId: string | null = null;
+  let appointmentLoadSequence = 0;
   let loadingAppointments = $state(false);
   let agendaError = $state('');
   let agendaNotice = $state('');
@@ -229,6 +398,50 @@
   let formNotes = $state('');
   let savingAppointment = $state(false);
   let showHistory = $state(false);
+  let showCalendar = $state(false);
+  let syncPendingCount = $state(0);
+  let syncConflictCount = $state(0);
+  let pendingConflicts = $state<PendingAppointmentOperation[]>([]);
+  let connectionOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+  async function refreshPendingCount(ownerUserId: string) {
+    try {
+      const operations = await offlineAppointments.listPending(ownerUserId);
+      if (session?.user.id !== ownerUserId) return;
+      pendingConflicts = operations.filter((operation) => operation.status === 'conflict');
+      syncConflictCount = pendingConflicts.length;
+      syncPendingCount = operations.length;
+    } catch {
+      // El guardado local ya fue confirmado; un fallo al refrescar el indicador
+      // no debe presentarse como si el turno no se hubiera guardado.
+    }
+  }
+
+  async function resolveAppointmentConflict(
+    operationId: string,
+    resolution: 'keep-local' | 'use-remote'
+  ) {
+    const ownerUserId = session?.user.id;
+    if (!ownerUserId || busy) return;
+    busy = true;
+    try {
+      await withAccountLock(ownerUserId, 'sync', () =>
+        withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.resolveConflict(ownerUserId, operationId, resolution);
+        })
+      );
+      const deletedRemotely = pendingConflicts.find((item) => item.operationId === operationId)?.remoteDeleted;
+      agendaNotice = resolution === 'use-remote'
+        ? deletedRemotely ? 'Se aceptó la eliminación del otro dispositivo.' : 'Se conservó la versión del otro dispositivo.'
+        : deletedRemotely ? 'Se restaurará tu turno y se sincronizará como una nueva alta.' : 'Se conservó tu versión y se reintentará la sincronización.';
+      await loadAppointments();
+    } catch {
+      agendaError = 'No pudimos resolver el conflicto. Tus cambios locales siguen protegidos.';
+    } finally {
+      busy = false;
+    }
+  }
 
   function toDateInput(date: Date) {
     const year = date.getFullYear();
@@ -287,25 +500,122 @@
 
   async function loadAppointments() {
     if (!supabase || !session) return;
+    const ownerUserId = session.user.id;
+    const loadSequence = ++appointmentLoadSequence;
+
+    // Nunca dejamos visible la agenda de una cuenta anterior mientras carga otra.
+    if (appointmentsOwnerId !== ownerUserId) {
+      appointments = [];
+      pendingConflicts = [];
+      syncPendingCount = 0;
+      syncConflictCount = 0;
+      appointmentsOwnerId = ownerUserId;
+    }
+
     loadingAppointments = true;
     agendaError = '';
-    const { data, error } = await supabase
-      .from('appointments')
-      .select('id,title,category,starts_at,time_zone,location,notes,status,family_member_id')
-      .order('starts_at', { ascending: true })
-      .limit(500);
-    if (error) {
-      agendaError = 'No pudimos cargar tus turnos. Revisá tu conexión e intentá nuevamente.';
-    } else {
-      appointments = (data ?? []) as Appointment[];
+
+    try {
+      const localRows = await offlineAppointments.listAppointments(ownerUserId);
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+      if (localRows.length) appointments = localRows as Appointment[];
+    } catch {
+      // Si IndexedDB no está disponible, la agenda puede seguir funcionando online.
     }
-    loadingAppointments = false;
+    if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+
+    if (!navigator.onLine) {
+      connectionOnline = false;
+      try {
+        const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+        pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
+        syncConflictCount = pendingConflicts.length;
+        const pendingRows = pendingOperations.map((operation) => operation.payload as Appointment);
+        const pendingIds = new Set(pendingRows.map((row) => row.id));
+        appointments = [
+          ...appointments.filter((row) => !pendingIds.has(row.id)),
+          ...pendingRows
+        ].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+        syncPendingCount = pendingOperations.length;
+        agendaNotice = 'Estás sin conexión. Mostramos los turnos guardados en este dispositivo.';
+      } catch {
+        if (loadSequence === appointmentLoadSequence && session?.user.id === ownerUserId) {
+          agendaError = 'No pudimos verificar los cambios pendientes del dispositivo. No cierres sesión ni borres los datos locales; volvé a intentar cuando el almacenamiento esté disponible.';
+        }
+      } finally {
+        if (loadSequence === appointmentLoadSequence) loadingAppointments = false;
+      }
+      return;
+    }
+
+    connectionOnline = true;
+    try {
+      const sync = await syncPendingAppointments(supabase, ownerUserId, () =>
+        !sessionEnding && session?.user.id === ownerUserId
+      );
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+      syncPendingCount = sync.pending;
+      syncConflictCount = sync.conflicts;
+      if (sync.conflicts) agendaNotice = 'Hay un turno con cambios en otro dispositivo. Conservamos tu versión local para que puedas revisarla.';
+
+      const rows: Appointment[] = [];
+      const pageSize = 500;
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from('appointments')
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .eq('owner_user_id', ownerUserId)
+          .order('starts_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (error) throw error;
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+        const page = (data ?? []) as Appointment[];
+        rows.push(...page);
+        if (page.length < pageSize) break;
+      }
+      const pendingOperations = await offlineAppointments.listPending(ownerUserId);
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+      pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
+      syncConflictCount = pendingConflicts.length;
+      const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
+      // Sustituimos la caché completa del titular: elimina copias de turnos
+      // borrados remotamente y conserva las operaciones locales pendientes.
+      await withAccountLock(ownerUserId, 'storage', async () => {
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+        await offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending);
+      });
+      if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+      const pendingIds = new Set(localPending.map((row) => row.id));
+      appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
+        .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      syncPendingCount = pendingOperations.length;
+    } catch {
+      if (loadSequence === appointmentLoadSequence && session?.user.id === ownerUserId) {
+        if (!appointments.length) {
+          agendaError = 'No pudimos cargar los turnos. Revisá tu conexión e intentá nuevamente.';
+        } else {
+          agendaNotice = 'No pudimos actualizar desde el servidor. Mostramos los últimos turnos guardados en este dispositivo.';
+        }
+      }
+    } finally {
+      if (loadSequence === appointmentLoadSequence) loadingAppointments = false;
+    }
   }
 
   $effect(() => {
     const userId = session?.user.id;
     if (userId) void loadAppointments();
-    else appointments = [];
+    else {
+      appointmentLoadSequence += 1;
+      appointmentsOwnerId = null;
+      appointments = [];
+      pendingConflicts = [];
+      syncPendingCount = 0;
+      syncConflictCount = 0;
+    }
   });
 
   function changeMonth(amount: number) {
@@ -347,15 +657,23 @@
 
   async function saveAppointment(event: SubmitEvent) {
     event.preventDefault();
-    if (!supabase || !session || savingAppointment) return;
+    if (!supabase || !session || busy || savingAppointment) return;
     const localStart = new Date(`${formDate}T${formTime}:00`);
     if (!formTitle.trim() || Number.isNaN(localStart.getTime()) || localStart.getTime() < Date.now() - 60_000) {
       agendaError = 'Completá el motivo y elegí una fecha y hora válida, posterior al momento actual.';
       return;
     }
+
     savingAppointment = true;
     agendaError = '';
-    const payload = {
+    const ownerUserId = session.user.id;
+    const previous = editingAppointmentId
+      ? appointments.find((item) => item.id === editingAppointmentId)
+      : null;
+    const appointment = {
+      id: editingAppointmentId ?? crypto.randomUUID(),
+      owner_user_id: ownerUserId,
+      version: previous?.version ?? 1,
       title: formTitle.trim(),
       category: formCategory.trim() || null,
       starts_at: localStart.toISOString(),
@@ -363,37 +681,160 @@
       location: formLocation.trim() || null,
       notes: formNotes.trim() || null,
       status: 'scheduled' as const,
-      cancelled_at: null
-    };
-    const result = editingAppointmentId
-      ? await supabase.from('appointments').update(payload).eq('id', editingAppointmentId)
-      : await supabase.from('appointments').insert({ ...payload, owner_user_id: session.user.id });
-    if (result.error) {
-      agendaError = 'No pudimos guardar el turno. Revisá tu conexión e intentá nuevamente.';
-    } else {
-      showAppointmentForm = false;
+      cancelled_at: null,
+      family_member_id: previous?.family_member_id ?? null
+    } as Appointment;
+
+    try {
+      if (!navigator.onLine) {
+        await persistAppointmentLocally(
+          ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
+          previous?.version ?? null,
+          () => session?.user.id === ownerUserId
+        );
+        appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
+        await refreshPendingCount(ownerUserId);
+        agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+      } else if (editingAppointmentId) {
+        const { data, error } = await supabase
+          .from('appointments')
+          .update({
+            title: appointment.title,
+            category: appointment.category,
+            starts_at: appointment.starts_at,
+            time_zone: appointment.time_zone,
+            location: appointment.location,
+            notes: appointment.notes,
+            status: appointment.status,
+            cancelled_at: null
+          })
+          .eq('id', appointment.id)
+          .eq('owner_user_id', ownerUserId)
+          .eq('version', previous?.version ?? 0)
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .maybeSingle();
+
+        if (error) throw error;
+        if (!data) {
+          agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de guardar para evitar sobrescribir cambios.';
+          return;
+        }
+        await withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        });
+        showAppointmentForm = false;
+        agendaNotice = 'Actualizamos tu turno.';
+      } else {
+        const { data, error } = await supabase
+          .from('appointments')
+          .insert(appointment)
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .single();
+        if (error) throw error;
+        await withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        });
+        showAppointmentForm = false;
+        agendaNotice = 'Agendamos tu turno.';
+      }
+
+      if (navigator.onLine) await loadAppointments();
+      else {
+        showAppointmentForm = false;
+        appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
+      }
       selectedDate = formDate;
       visibleMonth = new Date(Number(formDate.slice(0, 4)), Number(formDate.slice(5, 7)) - 1, 1);
-      agendaNotice = editingAppointmentId ? 'Actualizamos tu turno.' : 'Agendamos tu turno.';
-      await loadAppointments();
+    } catch (error) {
+      const networkFailure = !navigator.onLine ||
+        (error instanceof Error && /fetch|network|failed to fetch|load failed/i.test(error.message));
+      if (networkFailure) {
+        try {
+          await persistAppointmentLocally(
+            ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
+            previous?.version ?? null,
+            () => session?.user.id === ownerUserId
+          );
+          appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
+          syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+          showAppointmentForm = false;
+          agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+          selectedDate = formDate;
+        } catch {
+          agendaError = 'No pudimos guardar el turno localmente. No se guardaron los cambios; verificá el espacio disponible en el dispositivo.';
+        }
+      } else {
+        agendaError = 'No pudimos guardar el turno. Revisá los datos e intentá nuevamente.';
+      }
+    } finally {
+      savingAppointment = false;
     }
-    savingAppointment = false;
   }
 
   async function cancelAppointment(item: Appointment) {
-    if (!supabase || item.status !== 'scheduled') return;
-    agendaError = '';
-    const { error } = await supabase
-      .from('appointments')
-      .update({ status: 'cancelled', cancelled_at: new Date().toISOString() })
-      .eq('id', item.id);
-    if (error) agendaError = 'No pudimos cancelar el turno. Intentá nuevamente.';
-    else {
-      agendaNotice = 'El turno quedó cancelado.';
-      await loadAppointments();
+    if (!supabase || !session || busy || savingAppointment || item.status !== 'scheduled') return;
+    savingAppointment = true;
+    try {
+  agendaError = '';
+      const ownerUserId = session.user.id;
+      const cancelled = {
+        ...item,
+        status: 'cancelled' as const,
+        cancelled_at: new Date().toISOString()
+      };
+  
+      if (!navigator.onLine) {
+        try {
+          await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version, () => session?.user.id === ownerUserId);
+          appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
+          syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+          agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+        } catch {
+          agendaError = 'No pudimos guardar la cancelación en este dispositivo.';
+        }
+        return;
+      }
+  
+      const { data, error } = await supabase
+        .from('appointments')
+        .update({ status: 'cancelled', cancelled_at: cancelled.cancelled_at })
+        .eq('id', item.id)
+        .eq('owner_user_id', ownerUserId)
+        .eq('version', item.version)
+        .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+        .maybeSingle();
+  
+      if (error) {
+        const networkFailure = !navigator.onLine ||
+          (error instanceof Error && /fetch|network|failed to fetch|load failed/i.test(error.message));
+        if (networkFailure) {
+          try {
+            await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version, () => session?.user.id === ownerUserId);
+            appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
+            syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+            agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+          } catch {
+            agendaError = 'No pudimos guardar la cancelación en este dispositivo.';
+          }
+        } else {
+          agendaError = 'No pudimos cancelar el turno. Intentá nuevamente.';
+        }
+      } else if (!data) {
+        agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de cancelarlo.';
+      } else {
+        await withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        });
+        agendaNotice = 'El turno quedó cancelado.';
+        await loadAppointments();
+      }
+    } finally {
+      savingAppointment = false;
     }
   }
-
   const currentYear = new Date().getFullYear();
 </script>
 
@@ -452,6 +893,19 @@
           </button>
         </div>
 
+        <div class="agenda-sync-status" role="status" aria-live="polite">
+          <span class:offline={!connectionOnline} class:pending={syncPendingCount > 0} class:conflict={syncConflictCount > 0} class="sync-indicator"></span>
+          {#if !connectionOnline}
+            Sin conexión · cambios guardados en este dispositivo
+          {:else if syncConflictCount > 0}
+            Hay cambios que requieren revisión
+          {:else if syncPendingCount > 0}
+            {syncPendingCount} cambio(s) pendiente(s) de sincronización
+          {:else}
+            Conectado · agenda sincronizada
+          {/if}
+        </div>
+
         {#if agendaNotice}
           <div class="agenda-notice" role="status">{agendaNotice}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaNotice = ''}>×</button></div>
         {/if}
@@ -459,8 +913,100 @@
           <div class="agenda-error" role="alert">{agendaError}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaError = ''}>×</button></div>
         {/if}
 
-        <div class="agenda-layout">
-          <section class="agenda-main-card" aria-label="Calendario de turnos">
+        {#if pendingConflicts.length > 0}
+          <section class="conflict-review" aria-labelledby="conflict-review-title">
+            <div>
+              <p class="eyebrow">REVISIÓN NECESARIA</p>
+              <h2 id="conflict-review-title">Un turno cambió en otro dispositivo</h2>
+              <p>Conservamos ambas versiones. Elegí cuál querés mantener; no vamos a sobrescribir cambios automáticamente.</p>
+            </div>
+            {#each pendingConflicts as conflict (conflict.operationId)}
+              {#if conflict.remoteSnapshot || conflict.remoteDeleted}
+                <article class="conflict-comparison">
+                  <div class="conflict-version">
+                    <strong>Tu versión</strong>
+                    <span>{conflict.payload.title}</span>
+                    <small>{formatLongDate(dateKey(String(conflict.payload.starts_at)))} · {formatAppointmentTime(String(conflict.payload.starts_at))}</small>
+                    {#if conflict.payload.location}<small>{conflict.payload.location}</small>{/if}
+                    {#if conflict.payload.notes}<small>{conflict.payload.notes}</small>{/if}
+                  </div>
+                  <div class="conflict-version remote">
+                    {#if conflict.remoteDeleted}
+                      <strong>Eliminado en el otro dispositivo</strong>
+                      <span>El turno ya no existe en el servidor.</span>
+                    {:else if conflict.remoteSnapshot}
+                      <strong>Versión del otro dispositivo</strong>
+                      <span>{conflict.remoteSnapshot.title}</span>
+                      <small>{formatLongDate(dateKey(String(conflict.remoteSnapshot.starts_at)))} · {formatAppointmentTime(String(conflict.remoteSnapshot.starts_at))}</small>
+                      {#if conflict.remoteSnapshot.location}<small>{conflict.remoteSnapshot.location}</small>{/if}
+                      {#if conflict.remoteSnapshot.notes}<small>{conflict.remoteSnapshot.notes}</small>{/if}
+                    {/if}
+                  </div>
+                  <div class="conflict-actions">
+                    <button class="secondary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'use-remote')}>{conflict.remoteDeleted ? 'Aceptar eliminación' : 'Usar versión remota'}</button>
+                    <button class="primary-button" type="button" disabled={busy} onclick={() => resolveAppointmentConflict(conflict.operationId, 'keep-local')}>{conflict.remoteDeleted ? 'Restaurar mi turno' : 'Conservar mi versión'}</button>
+                  </div>
+                </article>
+              {/if}
+            {/each}
+          </section>
+        {/if}
+
+        <div class="agenda-overview">
+          <section class="agenda-summary-card">
+              <div class="summary-icon" aria-hidden="true">✦</div>
+              <div><p>Próximos turnos</p><strong>{upcomingAppointments.length}</strong><span>{upcomingAppointments.length === 1 ? 'turno próximo' : 'turnos próximos'}</span></div>
+            </section>
+          <section class="upcoming-card">
+              <div class="section-title-row"><h2>Lo que viene</h2><span>Próximos</span></div>
+              {#if loadingAppointments}
+                <p class="empty-agenda">Cargando tus turnos…</p>
+              {:else if upcomingAppointments.length === 0}
+                <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>Todo despejado</strong><p>Cuando agendes un turno, lo vas a encontrar acá.</p></div>
+              {:else}
+                {#each upcomingAppointments as item (item.id)}
+                  <button class="upcoming-item" type="button" onclick={() => selectCalendarDate(dateKey(item.starts_at))}>
+                    <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
+                    <span class="upcoming-info"><strong>{item.title}</strong><small>{formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
+                    <span class="upcoming-arrow" aria-hidden="true">›</span>
+                  </button>
+                {/each}
+              {/if}
+            </section>
+        </div>
+
+        <section class="day-appointments">
+          <div class="day-heading">
+            <div><p class="eyebrow">TU DÍA</p><h2>{formatLongDate(selectedDate)}</h2></div>
+            <button class="secondary-button" type="button" onclick={() => openNewAppointment(selectedDate)}>＋ Agregar</button>
+          </div>
+          {#if selectedAppointments.length === 0}
+            <div class="day-empty"><span aria-hidden="true">☼</span><div><strong>No tenés turnos para este día</strong><p>Podés agregar una consulta o elegir otra fecha del calendario.</p></div></div>
+          {:else}
+            <div class="appointment-list">
+              {#each selectedAppointments as item (item.id)}
+                <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
+                  <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
+                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                  {#if item.status === 'scheduled'}
+                    <div class="appointment-actions">
+                      <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
+                      <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
+                    </div>
+                  {/if}
+                </article>
+              {/each}
+            </div>
+          {/if}
+        </section>
+
+        <section class="calendar-section">
+          <button class="calendar-toggle" type="button" aria-expanded={showCalendar} onclick={() => showCalendar = !showCalendar}>
+            <span><strong>Calendario mensual</strong><small>Consultá otros días y navegá entre meses</small></span>
+            <span class="calendar-toggle-action">{showCalendar ? 'Ocultar calendario −' : 'Ver calendario +'}</span>
+          </button>
+          {#if showCalendar}
+            <section class="agenda-main-card" aria-label="Calendario de turnos">
             <div class="calendar-toolbar">
               <div>
                 <h2>{monthTitle}</h2>
@@ -495,53 +1041,6 @@
             </div>
             <div class="calendar-legend"><span></span> Día con turnos programados</div>
           </section>
-
-          <aside class="agenda-side">
-            <section class="agenda-summary-card">
-              <div class="summary-icon" aria-hidden="true">✦</div>
-              <div><p>Próximos turnos</p><strong>{upcomingAppointments.length}</strong><span>{upcomingAppointments.length === 1 ? 'turno próximo' : 'turnos próximos'}</span></div>
-            </section>
-            <section class="upcoming-card">
-              <div class="section-title-row"><h2>Lo que viene</h2><span>Próximos</span></div>
-              {#if loadingAppointments}
-                <p class="empty-agenda">Cargando tus turnos…</p>
-              {:else if upcomingAppointments.length === 0}
-                <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>Todo despejado</strong><p>Cuando agendes un turno, lo vas a encontrar acá.</p></div>
-              {:else}
-                {#each upcomingAppointments as item (item.id)}
-                  <button class="upcoming-item" type="button" onclick={() => selectCalendarDate(dateKey(item.starts_at))}>
-                    <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
-                    <span class="upcoming-info"><strong>{item.title}</strong><small>{formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
-                    <span class="upcoming-arrow" aria-hidden="true">›</span>
-                  </button>
-                {/each}
-              {/if}
-            </section>
-          </aside>
-        </div>
-
-        <section class="day-appointments">
-          <div class="day-heading">
-            <div><p class="eyebrow">TU DÍA</p><h2>{formatLongDate(selectedDate)}</h2></div>
-            <button class="secondary-button" type="button" onclick={() => openNewAppointment(selectedDate)}>＋ Agregar</button>
-          </div>
-          {#if selectedAppointments.length === 0}
-            <div class="day-empty"><span aria-hidden="true">☼</span><div><strong>No tenés turnos para este día</strong><p>Podés agregar una consulta o elegir otra fecha del calendario.</p></div></div>
-          {:else}
-            <div class="appointment-list">
-              {#each selectedAppointments as item (item.id)}
-                <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
-                  <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
-                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
-                  {#if item.status === 'scheduled'}
-                    <div class="appointment-actions">
-                      <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
-                      <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
-                    </div>
-                  {/if}
-                </article>
-              {/each}
-            </div>
           {/if}
         </section>
 
@@ -564,7 +1063,7 @@
 
         <div class="agenda-account">
           <span>{session.user.email}</span>
-          <button class="text-button" type="button" onclick={signOut} disabled={busy}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
+          <button class="text-button" type="button" onclick={signOut} disabled={busy || savingAppointment}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
         </div>
       </section>
 
@@ -581,8 +1080,8 @@
                 <div><label for="appointment-date">Fecha</label><input id="appointment-date" type="date" bind:value={formDate} required /></div>
                 <div><label for="appointment-time">Hora</label><input id="appointment-time" type="time" bind:value={formTime} required /></div>
               </div>
-              <label for="appointment-location">Lugar <span>(opcional)</span></label>
-              <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Dirección o centro médico" />
+              <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
+              <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
               <label for="appointment-notes">Notas <span>(opcional)</span></label>
               <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
@@ -619,7 +1118,7 @@
               {/if}
             </div>
             <div class="password-field">
-              <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} autocomplete={mode === 'signup' ? 'new-password' : mode === 'update-password' ? 'new-password' : 'current-password'} placeholder="Mínimo 8 caracteres" minlength="8" required />
+              <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} autocomplete={mode === 'signup' || mode === 'update-password' ? 'new-password' : rememberCredentials ? 'current-password' : 'off'} placeholder="Mínimo 8 caracteres" minlength="8" required />
               <button class="password-toggle" type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onclick={() => showPassword = !showPassword}>
                 {#if showPassword}
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3 21 21M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5.5 0 9 7 9 7a15 15 0 0 1-3 3.8M6.2 6.2C3.9 7.8 3 12 3 12s3.5 7 9 7c1.2 0 2.3-.3 3.3-.8" /></svg>
@@ -647,6 +1146,14 @@
                 </ul>
               </div>
             {/if}
+          {/if}
+
+          {#if mode === 'login'}
+            <div class="auth-options">
+              <label class="auth-option"><input type="checkbox" bind:checked={keepSessionSignedIn} /> Mantener sesión iniciada</label>
+              <label class="auth-option"><input type="checkbox" bind:checked={rememberCredentials} /> Recordar mis credenciales</label>
+              {#if rememberCredentials}<p class="auth-options-note">El correo se recuerda en este dispositivo. La contraseña queda a cargo del gestor seguro de tu navegador.</p>{/if}
+            </div>
           {/if}
 
           {#if mode === 'signup' || mode === 'update-password'}

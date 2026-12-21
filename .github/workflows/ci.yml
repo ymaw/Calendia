@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Run concurrency tests
+        run: npm test
+
       - name: Check Svelte and TypeScript
         run: npm run check
 
