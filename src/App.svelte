@@ -1073,8 +1073,8 @@
                 <div><label for="appointment-date">Fecha</label><input id="appointment-date" type="date" bind:value={formDate} required /></div>
                 <div><label for="appointment-time">Hora</label><input id="appointment-time" type="time" bind:value={formTime} required /></div>
               </div>
-              <label for="appointment-location">Lugar <span>(opcional)</span></label>
-              <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Dirección o centro médico" />
+              <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
+              <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
               <label for="appointment-notes">Notas <span>(opcional)</span></label>
               <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
