@@ -4,7 +4,7 @@
   import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import { withAccountLock } from './lib/account-lock';
-  import { isSessionExpired, SESSION_IDLE_TIMEOUT_MS } from './lib/session-policy';
+  import { isSessionExpired, latestActivityTimestamp, SESSION_IDLE_TIMEOUT_MS } from './lib/session-policy';
   import type { Session } from '@supabase/supabase-js';
 
   type Theme = 'light' | 'dark';
@@ -93,13 +93,13 @@
   }
 
   function readLastActivity(): number {
+    let stored = 0;
     try {
-      const stored = Number(localStorage.getItem('calendia-last-activity'));
-      if (Number.isFinite(stored) && stored > 0) return stored;
+      stored = Number(localStorage.getItem('calendia-last-activity'));
     } catch {
       // Se utiliza el valor en memoria si el almacenamiento no está disponible.
     }
-    return lastActivityAt;
+    return latestActivityTimestamp(stored, lastActivityAt);
   }
 
   function hasStoredLastActivity(): boolean {
@@ -163,6 +163,11 @@
     let savedTheme: string | null = null;
     try {
       savedTheme = localStorage.getItem('calendia-theme');
+      const storedLastActivity = Number(localStorage.getItem('calendia-last-activity'));
+      if (Number.isFinite(storedLastActivity) && storedLastActivity > 0) {
+        lastActivityAt = storedLastActivity;
+        lastActivityWriteAt = storedLastActivity;
+      }
       keepSessionSignedIn = localStorage.getItem('calendia-keep-session') === 'true';
       rememberCredentials = localStorage.getItem('calendia-remember-credentials') === 'true';
       if (rememberCredentials) email = localStorage.getItem('calendia-remembered-email') ?? '';
@@ -196,7 +201,7 @@
     const handleActivity = () => recordActivity();
     const handleStorage = (event: StorageEvent) => {
       if (event.key === 'calendia-last-activity' && event.newValue) {
-        lastActivityAt = Number(event.newValue) || lastActivityAt;
+        lastActivityAt = latestActivityTimestamp(Number(event.newValue), lastActivityAt);
       }
     };
     const handleOnline = () => {
