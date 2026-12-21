@@ -481,6 +481,12 @@
       };
     });
   });
+  const todayDate = toDateInput(new Date());
+  let todayAppointments = $derived(
+    appointments
+      .filter((item) => dateKey(item.starts_at) === todayDate)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  );
   let selectedAppointments = $derived(
     appointments
       .filter((item) => dateKey(item.starts_at) === selectedDate)
@@ -488,9 +494,8 @@
   );
   let upcomingAppointments = $derived(
     appointments
-      .filter((item) => item.status === 'scheduled' && new Date(item.starts_at).getTime() >= new Date().setHours(0, 0, 0, 0))
+      .filter((item) => item.status === 'scheduled' && dateKey(item.starts_at) > todayDate)
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
-      .slice(0, 3)
   );
   let historyAppointments = $derived(
     appointments
@@ -952,39 +957,18 @@
           </section>
         {/if}
 
-        <div class="agenda-overview">
-          <section class="agenda-summary-card">
-              <div class="summary-icon" aria-hidden="true">✦</div>
-              <div><p>Próximos turnos</p><strong>{upcomingAppointments.length}</strong><span>{upcomingAppointments.length === 1 ? 'turno próximo' : 'turnos próximos'}</span></div>
-            </section>
-          <section class="upcoming-card">
-              <div class="section-title-row"><h2>Lo que viene</h2><span>Próximos</span></div>
-              {#if loadingAppointments}
-                <p class="empty-agenda">Cargando tus turnos…</p>
-              {:else if upcomingAppointments.length === 0}
-                <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>Todo despejado</strong><p>Cuando agendes un turno, lo vas a encontrar acá.</p></div>
-              {:else}
-                {#each upcomingAppointments as item (item.id)}
-                  <button class="upcoming-item" type="button" onclick={() => selectCalendarDate(dateKey(item.starts_at))}>
-                    <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
-                    <span class="upcoming-info"><strong>{item.title}</strong><small>{formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
-                    <span class="upcoming-arrow" aria-hidden="true">›</span>
-                  </button>
-                {/each}
-              {/if}
-            </section>
-        </div>
-
         <section class="day-appointments">
           <div class="day-heading">
-            <div><p class="eyebrow">TU DÍA</p><h2>{formatLongDate(selectedDate)}</h2></div>
-            <button class="secondary-button" type="button" onclick={() => openNewAppointment(selectedDate)}>＋ Agregar</button>
+            <div><p class="eyebrow">TU DÍA</p><h2>{formatLongDate(todayDate)}</h2></div>
+            <button class="secondary-button" type="button" onclick={() => openNewAppointment(todayDate)}>＋ Agregar</button>
           </div>
-          {#if selectedAppointments.length === 0}
-            <div class="day-empty"><span aria-hidden="true">☼</span><div><strong>No tenés turnos para este día</strong><p>Podés agregar una consulta o elegir otra fecha del calendario.</p></div></div>
+          {#if loadingAppointments}
+            <p class="empty-agenda">Cargando tus turnos…</p>
+          {:else if todayAppointments.length === 0}
+            <div class="day-empty"><span aria-hidden="true">☼</span><div><strong>Hoy no tenés turnos</strong><p>Podés agregar una consulta o revisar los próximos turnos.</p></div></div>
           {:else}
             <div class="appointment-list">
-              {#each selectedAppointments as item (item.id)}
+              {#each todayAppointments as item (item.id)}
                 <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
                   <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
@@ -997,6 +981,28 @@
                 </article>
               {/each}
             </div>
+          {/if}
+        </section>
+
+        <section class="agenda-summary-card" aria-label="Próximos turnos">
+          <div class="summary-icon" aria-hidden="true">✦</div>
+          <div><p>Próximos turnos</p><strong>{upcomingAppointments.length}</strong><span>{upcomingAppointments.length === 1 ? 'turno próximo' : 'turnos próximos'}</span></div>
+        </section>
+
+        <section class="upcoming-card">
+          <div class="section-title-row"><h2>Lo que viene</h2><span>Fechas siguientes</span></div>
+          {#if loadingAppointments}
+            <p class="empty-agenda">Cargando tus turnos…</p>
+          {:else if upcomingAppointments.length === 0}
+            <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>No hay turnos próximos</strong><p>Cuando agendes uno, lo vas a encontrar acá.</p></div>
+          {:else}
+            {#each upcomingAppointments.slice(0, 3) as item (item.id)}
+              <button class="upcoming-item" type="button" onclick={() => { selectCalendarDate(dateKey(item.starts_at)); showCalendar = true; }}>
+                <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
+                <span class="upcoming-info"><strong>{item.title}</strong><small>{formatLongDate(dateKey(item.starts_at))} · {formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
+                <span class="upcoming-arrow" aria-hidden="true">›</span>
+              </button>
+            {/each}
           {/if}
         </section>
 
@@ -1043,6 +1049,33 @@
           </section>
           {/if}
         </section>
+
+        {#if selectedDate !== todayDate}
+          <section class="day-appointments selected-date-appointments">
+            <div class="day-heading">
+              <div><p class="eyebrow">FECHA SELECCIONADA</p><h2>{formatLongDate(selectedDate)}</h2></div>
+              <button class="secondary-button" type="button" onclick={() => openNewAppointment(selectedDate)}>＋ Agregar</button>
+            </div>
+            {#if selectedAppointments.length === 0}
+              <div class="day-empty"><span aria-hidden="true">☼</span><div><strong>No hay turnos para esta fecha</strong><p>Podés agregar una consulta en este día.</p></div></div>
+            {:else}
+              <div class="appointment-list">
+                {#each selectedAppointments as item (item.id)}
+                  <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
+                    <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
+                    <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                    {#if item.status === 'scheduled'}
+                      <div class="appointment-actions">
+                        <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
+                        <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
+                      </div>
+                    {/if}
+                  </article>
+                {/each}
+              </div>
+            {/if}
+          </section>
+        {/if}
 
         <section class="history-section">
           <button class="history-toggle" type="button" aria-expanded={showHistory} onclick={() => showHistory = !showHistory}>
