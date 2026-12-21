@@ -380,6 +380,13 @@
     cancelled_at: string | null;
   };
 
+  type FamilyMember = { id: string; display_name: string; relationship_label: string | null; is_active: boolean };
+  let familyMembers = $state<FamilyMember[]>([]);
+  let showFamilyManager = $state(false);
+  let newFamilyName = $state('');
+  let familyBusy = $state(false);
+  let familyError = $state('');
+  let formFamilyMemberId = $state('');
   let appointments = $state<Appointment[]>([]);
   let appointmentsOwnerId: string | null = null;
   let appointmentLoadSequence = 0;
@@ -396,6 +403,7 @@
   let formTime = $state('09:00');
   let formLocation = $state('');
   let formNotes = $state('');
+  let formFamilyMemberId = $state('');
   let savingAppointment = $state(false);
   let showHistory = $state(false);
   let showCalendar = $state(false);
@@ -403,6 +411,52 @@
   let syncConflictCount = $state(0);
   let pendingConflicts = $state<PendingAppointmentOperation[]>([]);
   let connectionOnline = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+  async function loadFamilyMembers(ownerUserId: string) {
+    if (!supabase) return;
+    const { data, error } = await supabase.from('family_members')
+      .select('id,display_name,relationship_label,is_active')
+      .eq('owner_user_id', ownerUserId).order('display_name', { ascending: true });
+    if (error) throw error;
+    if (session?.user.id === ownerUserId) familyMembers = (data ?? []) as FamilyMember[];
+  }
+
+  function familyMemberName(id: string | null) {
+    return familyMembers.find((member) => member.id === id)?.display_name ?? '';
+  }
+
+  async function addFamilyMember(event: SubmitEvent) {
+    event.preventDefault();
+    const ownerUserId = session?.user.id;
+    const displayName = newFamilyName.trim();
+    if (!supabase || !ownerUserId || familyBusy || !displayName || displayName.length > 100) return;
+    familyBusy = true; familyError = '';
+    try {
+      const { data, error } = await supabase.from('family_members')
+        .insert({ owner_user_id: ownerUserId, display_name: displayName })
+        .select('id,display_name,relationship_label,is_active').single();
+      if (error) throw error;
+      familyMembers = [...familyMembers, data as FamilyMember].sort((a, b) => a.display_name.localeCompare(b.display_name, 'es'));
+      newFamilyName = '';
+      agendaNotice = 'Agregamos a tu familiar. Ya podés asociarlo a un turno.';
+    } catch { familyError = 'No pudimos agregar a este familiar. Revisá el nombre e intentá nuevamente.'; }
+    finally { familyBusy = false; }
+  }
+
+  async function deactivateFamilyMember(member: FamilyMember) {
+    const ownerUserId = session?.user.id;
+    if (!supabase || !ownerUserId || familyBusy || !member.is_active) return;
+    familyBusy = true; familyError = '';
+    try {
+      const { error } = await supabase.from('family_members').update({ is_active: false })
+        .eq('id', member.id).eq('owner_user_id', ownerUserId);
+      if (error) throw error;
+      familyMembers = familyMembers.map((item) => item.id === member.id ? { ...item, is_active: false } : item);
+      if (formFamilyMemberId === member.id) formFamilyMemberId = '';
+      agendaNotice = 'El familiar quedó archivado. Los turnos anteriores conservan su asociación.';
+    } catch { familyError = 'No pudimos actualizar este familiar. Intentá nuevamente.'; }
+    finally { familyBusy = false; }
+  }
 
   async function refreshPendingCount(ownerUserId: string) {
     try {
@@ -555,6 +609,7 @@
     }
 
     connectionOnline = true;
+    try { await loadFamilyMembers(ownerUserId); } catch { familyError = 'No pudimos cargar la lista de familiares.'; }
     try {
       const sync = await syncPendingAppointments(supabase, ownerUserId, () =>
         !sessionEnding && session?.user.id === ownerUserId
@@ -643,6 +698,7 @@
     formTime = '09:00';
     formLocation = '';
     formNotes = '';
+    formFamilyMemberId = '';
     showAppointmentForm = true;
     agendaNotice = '';
   }
@@ -656,6 +712,7 @@
     formTime = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
     formLocation = item.location ?? '';
     formNotes = item.notes ?? '';
+    formFamilyMemberId = item.family_member_id ?? '';
     showAppointmentForm = true;
     agendaNotice = '';
   }
@@ -687,7 +744,7 @@
       notes: formNotes.trim() || null,
       status: 'scheduled' as const,
       cancelled_at: null,
-      family_member_id: previous?.family_member_id ?? null
+      family_member_id: formFamilyMemberId || null
     } as Appointment;
 
     try {
@@ -710,6 +767,7 @@
             time_zone: appointment.time_zone,
             location: appointment.location,
             notes: appointment.notes,
+            family_member_id: appointment.family_member_id,
             status: appointment.status,
             cancelled_at: null
           })
@@ -971,7 +1029,7 @@
               {#each todayAppointments as item (item.id)}
                 <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
                   <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
-                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   {#if item.status === 'scheduled'}
                     <div class="appointment-actions">
                       <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
@@ -981,6 +1039,20 @@
                 </article>
               {/each}
             </div>
+          {/if}
+        </section>
+
+        <section class="family-section">
+          <div class="section-title-row"><div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div><button class="secondary-button" type="button" onclick={() => { showFamilyManager = !showFamilyManager; familyError = ''; }}>{showFamilyManager ? 'Cerrar' : 'Administrar'}</button></div>
+          {#if showFamilyManager}
+            <form onsubmit={addFamilyMember}>
+              <label for="family-name">Nombre del familiar</label>
+              <div class="family-add-row"><input id="family-name" bind:value={newFamilyName} maxlength="100" placeholder="Ej. María" required /><button class="primary-button" type="submit" disabled={familyBusy || !newFamilyName.trim()}>{familyBusy ? 'Guardando…' : 'Agregar'}</button></div>
+            </form>
+            {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
+            {#if familyMembers.length === 0}<p class="empty-agenda">Todavía no agregaste familiares.</p>{:else}
+              <ul>{#each familyMembers as member (member.id)}<li><strong>{member.display_name}</strong> · {member.is_active ? 'Activo' : 'Archivado'} {#if member.is_active}<button type="button" class="text-button" disabled={familyBusy} onclick={() => deactivateFamilyMember(member)}>Archivar</button>{/if}</li>{/each}</ul>
+            {/if}
           {/if}
         </section>
 
@@ -1115,6 +1187,8 @@
               </div>
               <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
               <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
+              <label for="appointment-family">¿Para quién es el turno? <span>(opcional)</span></label>
+              <select id="appointment-family" bind:value={formFamilyMemberId}><option value="">Para mí</option>{#each familyMembers.filter((member) => member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}</select>
               <label for="appointment-notes">Notas <span>(opcional)</span></label>
               <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
