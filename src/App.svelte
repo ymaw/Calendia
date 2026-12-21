@@ -149,6 +149,8 @@
       try { localStorage.removeItem('calendia-last-activity'); } catch { /* Ignorado. */ }
       password = '';
       appointments = [];
+      familyMembers = [];
+      formFamilyMemberId = '';
       pendingConflicts = [];
       syncPendingCount = 0;
       syncConflictCount = 0;
