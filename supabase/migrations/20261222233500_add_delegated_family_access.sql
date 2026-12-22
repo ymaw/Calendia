@@ -115,11 +115,14 @@ declare
   actor uuid := auth.uid();
   is_cancel_only boolean;
 begin
-  if actor is null or actor = new.owner_user_id then
+  if actor is null then
     return new;
   end if;
 
   if tg_op = 'INSERT' then
+    if actor = new.owner_user_id then
+      return new;
+    end if;
     if new.family_member_id is null
        or not private.has_family_permission(new.owner_user_id, new.family_member_id, 'create')
        or new.status <> 'scheduled'
@@ -130,9 +133,17 @@ begin
     return new;
   end if;
 
-  if old.owner_user_id <> new.owner_user_id
+  -- On UPDATE compare against OLD first: a delegate must not be able to
+  -- rewrite owner_user_id to their own id and enter the owner bypass.
+  if actor = old.owner_user_id then
+    return new;
+  end if;
+
+  if actor = new.owner_user_id
+     or old.owner_user_id <> new.owner_user_id
      or old.family_member_id is null
-     or old.family_member_id is distinct from new.family_member_id then
+     or old.family_member_id is distinct from new.family_member_id
+     or old.status = 'cancelled' then
     raise exception 'delegated users cannot change appointment ownership'
       using errcode = '42501';
   end if;
