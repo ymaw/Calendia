@@ -386,6 +386,15 @@
     rescheduled_at: string | null;
   };
 
+  type AppointmentStateHistory = {
+    id: string;
+    appointment_id: string;
+    actor_user_id: string | null;
+    field: 'status' | 'transport_status' | 'starts_at';
+    from_value: string | null;
+    to_value: string | null;
+    created_at: string;
+  };
   type FamilyMember = { id: string; display_name: string; relationship_label: string | null; is_active: boolean };
   let familyMembers = $state<FamilyMember[]>([]);
   let showFamilyManager = $state(false);
@@ -414,6 +423,9 @@
   let labelMenuKind = $state<'transport' | 'state' | null>(null);
   let savingAppointment = $state(false);
   let showHistory = $state(false);
+  let stateHistory = $state<AppointmentStateHistory[]>([]);
+  let stateHistoryLoading = $state(false);
+  let stateHistoryError = $state('');
   let showCalendar = $state(false);
   let syncPendingCount = $state(0);
   let syncConflictCount = $state(0);
@@ -427,6 +439,31 @@
       .eq('owner_user_id', ownerUserId).order('display_name', { ascending: true });
     if (error) throw error;
     if (session?.user.id === ownerUserId) familyMembers = (data ?? []) as FamilyMember[];
+  }
+
+  function historyFieldLabel(field: AppointmentStateHistory['field']) {
+    return field === 'status' ? 'Estado del turno' : field === 'transport_status' ? 'Traslado' : 'Fecha reprogramada';
+  }
+
+  function historyValueLabel(field: AppointmentStateHistory['field'], value: string | null) {
+    if (!value) return 'Sin dato';
+    if (field === 'status') {
+      return value === 'scheduled' ? 'Pendiente' : value === 'completed' ? 'Asistido' : value === 'cancelled' ? 'Cancelado' : value;
+    }
+    if (field === 'transport_status') {
+      return value === 'none' ? 'Sin traslado' : value === 'requested' ? 'Traslado solicitado' : value === 'approved' ? 'Traslado aprobado' : value;
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat('es-AR', {
+      dateStyle: 'medium', timeStyle: 'short'
+    }).format(parsed);
+  }
+
+  function formatHistoryTimestamp(value: string) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? '' : new Intl.DateTimeFormat('es-AR', {
+      dateStyle: 'medium', timeStyle: 'short'
+    }).format(parsed);
   }
 
   function familyMemberName(id: string | null) {
@@ -803,6 +840,28 @@
       appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
         .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
       syncPendingCount = pendingOperations.length;
+
+      // El historial es de solo lectura y se consulta separado para no bloquear la agenda
+      // si el endpoint de auditoría no está disponible.
+      stateHistoryLoading = true;
+      stateHistoryError = '';
+      try {
+        const { data: historyRows, error: historyError } = await supabase
+          .from('appointment_state_history')
+          .select('id,appointment_id,actor_user_id,field,from_value,to_value,created_at')
+          .eq('owner_user_id', ownerUserId)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (historyError) throw historyError;
+        if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
+        stateHistory = (historyRows ?? []) as AppointmentStateHistory[];
+      } catch {
+        if (loadSequence === appointmentLoadSequence && session?.user.id === ownerUserId) {
+          stateHistoryError = 'No pudimos cargar los cambios recientes. Volvé a intentarlo cuando tengas conexión.';
+        }
+      } finally {
+        if (loadSequence === appointmentLoadSequence) stateHistoryLoading = false;
+      }
     } catch {
       if (loadSequence === appointmentLoadSequence && session?.user.id === ownerUserId) {
         if (!appointments.length) {
@@ -824,6 +883,9 @@
       appointmentsOwnerId = null;
       appointments = [];
       pendingConflicts = [];
+      stateHistory = [];
+      stateHistoryError = '';
+      stateHistoryLoading = false;
       syncPendingCount = 0;
       syncConflictCount = 0;
     }
@@ -1458,15 +1520,42 @@
             <span><strong>Historial de turnos</strong><small>Consultas anteriores y canceladas</small></span><span>{showHistory ? '−' : '+'}</span>
           </button>
           {#if showHistory}
-            {#if historyAppointments.length === 0}
-              <p class="empty-agenda history-empty">Todavía no hay turnos en tu historial.</p>
-            {:else}
-              <div class="history-list">
-                {#each historyAppointments as item (item.id)}
-                  <div class="history-item"><span>{formatLongDate(dateKey(item.starts_at))}</span><strong>{item.title}</strong><small>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Pendiente'}</small></div>
-                {/each}
-              </div>
-            {/if}
+            <div class="history-subsection">
+              <h3>Cambios recientes</h3>
+              {#if stateHistoryLoading}
+                <p class="history-feedback">Cargando cambios…</p>
+              {:else if stateHistoryError}
+                <p class="history-feedback" role="status">{stateHistoryError}</p>
+              {:else if stateHistory.length === 0}
+                <p class="history-feedback">Todavía no hay cambios registrados.</p>
+              {:else}
+                <div class="history-list state-history-list">
+                  {#each stateHistory as event (event.id)}
+                    {@const appointment = appointments.find((item) => item.id === event.appointment_id)}
+                    <article class="state-history-item">
+                      <div class="state-history-heading">
+                        <strong>{appointment?.title ?? 'Turno'}</strong>
+                        <time datetime={event.created_at}>{formatHistoryTimestamp(event.created_at)}</time>
+                      </div>
+                      <p>{historyFieldLabel(event.field)}: <span>{historyValueLabel(event.field, event.from_value)}</span> → <strong>{historyValueLabel(event.field, event.to_value)}</strong></p>
+                      <small>{event.actor_user_id === session.user.id ? 'Modificado por vos' : 'Modificado desde otra cuenta autorizada'}</small>
+                    </article>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+            <div class="history-subsection appointment-history-subsection">
+              <h3>Turnos anteriores y cancelados</h3>
+              {#if historyAppointments.length === 0}
+                <p class="empty-agenda history-empty">Todavía no hay turnos anteriores o cancelados.</p>
+              {:else}
+                <div class="history-list">
+                  {#each historyAppointments as item (item.id)}
+                    <div class="history-item"><span>{formatLongDate(dateKey(item.starts_at))}</span><strong>{item.title}</strong><small>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Pendiente'}</small></div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
           {/if}
         </section>
 
