@@ -61,7 +61,7 @@ create table private.family_access_invitations (
   constraint family_access_invitations_has_permission
     check (can_view or can_create or can_update or can_cancel),
   constraint family_access_invitations_acceptance_consistency
-    check ((accepted_by is null) = (accepted_at is null))
+    check (accepted_by is null or accepted_at is not null)
 );
 
 create index family_access_invitations_owner_idx
