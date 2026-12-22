@@ -426,6 +426,125 @@
     return familyMembers.find((member) => member.id === id)?.display_name ?? '';
   }
 
+  function escapeHtml(value: string) {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character] ?? character);
+  }
+
+  function upcomingShareRows() {
+    return upcomingAppointments.map((item) => ({
+      date: formatLongDate(dateKey(item.starts_at)),
+      time: formatAppointmentTime(item.starts_at),
+      title: item.title,
+      category: item.category ?? '',
+      location: item.location ?? '',
+      person: item.family_member_id ? familyMemberName(item.family_member_id) : 'Titular'
+    }));
+  }
+
+  async function shareUpcomingAppointments() {
+    if (!upcomingAppointments.length) return;
+    const rows = upcomingShareRows();
+    const canvas = document.createElement('canvas');
+    const width = 1080;
+    const rowHeight = 190;
+    const height = 300 + rows.length * rowHeight + 90;
+    canvas.width = width;
+    canvas.height = Math.min(height, 12000);
+    const context = canvas.getContext('2d');
+    if (!context) {
+      agendaError = 'No pudimos preparar la imagen. Probá imprimir o compartir nuevamente.';
+      return;
+    }
+    context.fillStyle = '#F2F6FB';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#123D75';
+    context.font = '700 52px Arial';
+    context.fillText('Calendia', 64, 92);
+    context.fillStyle = '#52677F';
+    context.font = '32px Arial';
+    context.fillText('Próximos turnos médicos', 64, 145);
+    context.fillStyle = '#123D75';
+    context.font = '600 25px Arial';
+    context.fillText(new Intl.DateTimeFormat('es-AR', { dateStyle: 'long' }).format(new Date()), 64, 205);
+
+    let y = 250;
+    for (const row of rows) {
+      if (y + 155 > canvas.height) break;
+      context.fillStyle = '#FFFFFF';
+      context.strokeStyle = '#DCE6F0';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(48, y, width - 96, 150, 18);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#1976C9';
+      context.font = '700 27px Arial';
+      context.fillText(row.date + ' · ' + row.time, 78, y + 42);
+      context.fillStyle = '#123D75';
+      context.font = '700 34px Arial';
+      context.fillText(row.title.slice(0, 42), 78, y + 88);
+      context.fillStyle = '#52677F';
+      context.font = '24px Arial';
+      const details = [row.category, row.location, row.person !== 'Titular' ? 'Para: ' + row.person : ''].filter(Boolean).join(' · ');
+      context.fillText(details.slice(0, 68), 78, y + 126);
+      y += rowHeight;
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) {
+      agendaError = 'No pudimos generar la imagen de los turnos.';
+      return;
+    }
+    const file = new File([blob], 'calendia-proximos-turnos.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Próximos turnos médicos', text: 'Próximos turnos de Calendia' });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        link.click();
+        URL.revokeObjectURL(url);
+        agendaNotice = 'La imagen se descargó. Ya podés adjuntarla en WhatsApp u otra aplicación.';
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      agendaError = 'No pudimos compartir la imagen. Podés descargarla e intentarlo de nuevo.';
+    }
+  }
+
+  function printUpcomingAppointments() {
+    if (!upcomingAppointments.length) return;
+    const rows = upcomingShareRows();
+    const popup = window.open('', '_blank', 'noopener,noreferrer');
+    if (!popup) {
+      agendaError = 'El navegador bloqueó la ventana de impresión. Permití ventanas emergentes para Calendia e intentá nuevamente.';
+      return;
+    }
+    const content = rows.map((row) => `
+      <article class="appointment">
+        <h2>${escapeHtml(row.title)}</h2>
+        <p><strong>${escapeHtml(row.date)}</strong> · ${escapeHtml(row.time)}</p>
+        ${row.category ? `<p>Especialidad: ${escapeHtml(row.category)}</p>` : ''}
+        ${row.location ? `<p>Ubicación: ${escapeHtml(row.location)}</p>` : ''}
+        ${row.person !== 'Titular' ? `<p>Para: ${escapeHtml(row.person)}</p>` : ''}
+      </article>`).join('');
+    popup.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Próximos turnos médicos - Calendia</title>
+      <style>
+        body{font-family:Arial,sans-serif;color:#17324d;margin:32px;line-height:1.45}
+        header{border-bottom:2px solid #1976c9;padding-bottom:14px;margin-bottom:22px}
+        h1{font-size:24px;margin:0 0 5px}header p{margin:0;color:#52677f}
+        .appointment{break-inside:avoid;border:1px solid #cbd5e1;border-radius:9px;padding:13px 16px;margin:0 0 12px}
+        .appointment h2{font-size:17px;margin:0 0 6px}.appointment p{font-size:12px;margin:3px 0}
+        footer{margin-top:22px;color:#64748b;font-size:10px}
+        @page{size:A4;margin:16mm}
+      </style></head><body><header><h1>Próximos turnos médicos</h1><p>Calendia · ${escapeHtml(new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date()))}</p></header>
+      ${content}<footer>Listado generado desde Calendia.</footer><script>window.addEventListener('load',()=>window.print());<\/script></body></html>`);
+    popup.document.close();
+  }
+
   async function addFamilyMember(event: SubmitEvent) {
     event.preventDefault();
     const ownerUserId = session?.user.id;
@@ -1064,6 +1183,12 @@
 
         <section class="upcoming-card">
           <div class="section-title-row"><h2>Lo que viene</h2><span>Fechas siguientes</span></div>
+          {#if upcomingAppointments.length > 0}
+            <div class="upcoming-export-actions">
+              <button class="secondary-button" type="button" onclick={shareUpcomingAppointments}>Compartir imagen</button>
+              <button class="secondary-button" type="button" onclick={printUpcomingAppointments}>Imprimir</button>
+            </div>
+          {/if}
           {#if loadingAppointments}
             <p class="empty-agenda">Cargando tus turnos…</p>
           {:else if upcomingAppointments.length === 0}
