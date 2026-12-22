@@ -40,8 +40,11 @@ create table private.family_access_invitations (
   owner_user_id uuid not null references auth.users (id) on delete cascade,
   family_member_id uuid not null,
   invited_email text not null
-    check (char_length(btrim(invited_email)) between 3 and 320),
-  token_hash bytea not null unique,
+    check (
+      char_length(btrim(invited_email)) between 3 and 320
+      and invited_email = lower(btrim(invited_email))
+    ),
+  token_hash bytea not null unique check (pg_catalog.octet_length(token_hash) = 32),
   can_view boolean not null default true,
   can_create boolean not null default false,
   can_update boolean not null default false,
@@ -63,6 +66,10 @@ create table private.family_access_invitations (
 
 create index family_access_invitations_owner_idx
   on private.family_access_invitations (owner_user_id, created_at desc);
+
+create unique index family_access_invitations_pending_unique
+  on private.family_access_invitations (owner_user_id, family_member_id, invited_email)
+  where accepted_at is null and revoked_at is null;
 
 alter table private.family_access_invitations enable row level security;
 revoke all on private.family_access_invitations from public, anon, authenticated;
@@ -104,6 +111,85 @@ $$;
 revoke all on function private.has_family_permission(uuid, uuid, text) from public, anon;
 grant usage on schema private to authenticated;
 grant execute on function private.has_family_permission(uuid, uuid, text) to authenticated;
+
+create or replace function private.accept_family_invitation(p_token_hash bytea)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  actor uuid := auth.uid();
+  invitation private.family_access_invitations%rowtype;
+  confirmed_email text;
+begin
+  if actor is null or p_token_hash is null or pg_catalog.octet_length(p_token_hash) <> 32 then
+    return false;
+  end if;
+
+  select lower(btrim(u.email))
+    into confirmed_email
+    from auth.users u
+   where u.id = actor
+     and u.email_confirmed_at is not null;
+
+  if confirmed_email is null then
+    return false;
+  end if;
+
+  select i.*
+    into invitation
+    from private.family_access_invitations i
+   where i.token_hash = p_token_hash
+     and i.invited_email = confirmed_email
+     and i.accepted_at is null
+     and i.revoked_at is null
+     and i.expires_at > pg_catalog.now()
+   for update;
+
+  if not found then
+    return false;
+  end if;
+
+  if not exists (
+    select 1 from public.family_members fm
+     where fm.owner_user_id = invitation.owner_user_id
+       and fm.id = invitation.family_member_id
+       and fm.is_active
+  ) then
+    return false;
+  end if;
+
+  insert into public.family_access_grants (
+    owner_user_id, family_member_id, member_user_id,
+    can_view, can_create, can_update, can_cancel
+  ) values (
+    invitation.owner_user_id, invitation.family_member_id, actor,
+    invitation.can_view, invitation.can_create,
+    invitation.can_update, invitation.can_cancel
+  )
+  on conflict (owner_user_id, family_member_id, member_user_id)
+    where revoked_at is null
+  do update set
+    can_view = excluded.can_view,
+    can_create = excluded.can_create,
+    can_update = excluded.can_update,
+    can_cancel = excluded.can_cancel,
+    granted_at = pg_catalog.now();
+
+  update private.family_access_invitations
+     set accepted_by = actor,
+         accepted_at = pg_catalog.now()
+   where id = invitation.id
+     and accepted_at is null
+     and revoked_at is null;
+
+  return found;
+end;
+$;
+
+revoke all on function private.accept_family_invitation(bytea) from public, anon;
+grant execute on function private.accept_family_invitation(bytea) to authenticated;
 
 create or replace function private.enforce_delegated_appointment_write()
 returns trigger
