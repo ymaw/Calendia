@@ -185,6 +185,27 @@ input:disabled{opacity:.65}
 .appointment-details h3{margin:0;color:var(--ink);font-size:.9rem}
 .appointment-category{display:inline-block;margin-top:5px;padding:3px 7px;border-radius:6px;background:var(--brand-soft);color:var(--brand-deep);font-size:.67rem}
 .appointment-details p{margin:5px 0 0;color:var(--muted);font-size:.73rem;line-height:1.4;overflow-wrap:anywhere}
+
+.appointment-labels{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px;margin-top:-3px}
+.appointment-label-control{position:relative;display:inline-flex}
+.state-label{display:inline-flex;align-items:center;min-height:27px;padding:5px 9px;border:1px solid transparent;border-radius:999px;font:700 .66rem/1.2 inherit;cursor:pointer}
+.state-label::after{content:"⌄";margin-left:6px;font-size:.72rem}
+.transport-none{border-color:var(--border);background:var(--surface);color:var(--muted)}
+.transport-requested{border-color:#9BC8EF;background:#EAF4FD;color:#185D96}
+.transport-approved{border-color:#A9D7B8;background:#EAF7EF;color:#216B3A}
+.appointment-state-pending{border-color:#E7C77D;background:#FFF6DF;color:#805A12}
+.appointment-state-completed{border-color:#A9D7B8;background:#EAF7EF;color:#216B3A}
+.appointment-state-cancelled{border-color:#E7B1B1;background:#FCEEEE;color:#9B3535}
+.appointment-state-rescheduled{border-color:#C8B5EC;background:#F2EDFC;color:#63439B}
+:root[data-theme="dark"] .transport-requested{border-color:#315D80;background:#1C344A;color:#A9D6FA}
+:root[data-theme="dark"] .transport-approved,:root[data-theme="dark"] .appointment-state-completed{border-color:#315F43;background:#1D3829;color:#A9E0BA}
+:root[data-theme="dark"] .appointment-state-pending{border-color:#765C2D;background:#3A2F1B;color:#F1D18A}
+:root[data-theme="dark"] .appointment-state-cancelled{border-color:#754040;background:#3B2424;color:#F0B3B3}
+:root[data-theme="dark"] .appointment-state-rescheduled{border-color:#5C477F;background:#302640;color:#D2BDF8}
+.label-menu{position:absolute;z-index:5;top:calc(100% + 5px);left:0;display:grid;min-width:170px;gap:2px;padding:5px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 8px 24px rgb(0 0 0 / 14%)}
+.label-menu button{padding:8px 9px;border:0;border-radius:6px;background:transparent;color:var(--ink);font-size:.7rem;text-align:left;cursor:pointer}
+.label-menu button:hover{background:var(--page)}
+.label-menu .cancel-action{color:#B65C5C}
 .appointment-actions{display:flex;gap:10px}
 .appointment-actions button{padding:5px 0;border:0;background:transparent;color:var(--brand);font-size:.73rem;font-weight:700;cursor:pointer}
 .appointment-actions .cancel-action{color:#B65C5C}
