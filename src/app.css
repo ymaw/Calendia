@@ -176,7 +176,7 @@ input:disabled{opacity:.65}
 .day-empty strong{color:var(--ink);font-size:.84rem}
 .day-empty p{margin:4px 0 0;color:var(--subtle);font-size:.76rem;line-height:1.45}
 .appointment-list{display:grid;gap:10px}
-.appointment-card{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--page)}
+.appointment-card{display:grid;grid-template-columns:78px minmax(0,1fr) minmax(118px,auto);gap:14px;align-items:center;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--page)}
 .appointment-card.cancelled,.appointment-card.completed{opacity:.7}
 .appointment-time{display:grid;gap:4px}
 .appointment-time strong{font-size:1rem}
@@ -186,7 +186,10 @@ input:disabled{opacity:.65}
 .appointment-category{display:inline-block;margin-top:5px;padding:3px 7px;border-radius:6px;background:var(--brand-soft);color:var(--brand-deep);font-size:.67rem}
 .appointment-details p{margin:5px 0 0;color:var(--muted);font-size:.73rem;line-height:1.4;overflow-wrap:anywhere}
 
-.appointment-labels{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px;margin-top:-3px}
+.appointment-labels{grid-column:3;grid-row:1 / span 2;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-end;justify-self:end;gap:7px;min-width:0;max-width:100%;margin:0}
+.appointment-label-control{position:relative;display:flex;justify-content:flex-end;width:100%;min-width:0}
+.appointment-labels .state-label{max-width:100%;justify-content:flex-start;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.appointment-labels .label-menu{left:auto;right:0}
 .appointment-label-control{position:relative;display:inline-flex}
 .state-label{display:inline-flex;align-items:center;min-height:27px;padding:5px 9px;border:1px solid transparent;border-radius:999px;font-family:inherit;font-size:.66rem;font-weight:700;line-height:1.2;cursor:pointer}
 .state-label::after{content:"⌄";margin-left:6px;font-size:.72rem}
@@ -256,7 +259,9 @@ input:disabled{opacity:.65}
  .upcoming-card{padding:15px}
  .day-appointments{padding:16px}
  .day-heading h2{font-size:.96rem}
- .appointment-card{grid-template-columns:62px minmax(0,1fr);gap:10px;padding:12px}
+ .appointment-card{grid-template-columns:62px minmax(0,1fr) minmax(108px,auto);gap:10px;padding:12px}
+ .appointment-labels{grid-column:3;grid-row:1 / span 2;max-width:126px}
+ .appointment-actions{grid-column:2 / -1;justify-content:flex-start}
  .appointment-actions{grid-column:2;justify-content:flex-start}
  .history-item{grid-template-columns:1fr auto}
  .history-item strong{grid-column:1}
@@ -426,13 +431,20 @@ input:disabled{opacity:.65}
 .family-add-row .primary-button { white-space: nowrap; }
 .family-section ul { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .family-section li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.55rem 0.75rem;
   padding-top: 0.65rem;
   border-top: 1px solid var(--border);
   font-size: 0.88rem;
+}
+.family-member-status { color: var(--muted); font-size: 0.75rem; }
+.family-remove-button { color: #B65C5C; white-space: nowrap; }
+@media (max-width: 420px) {
+  .family-section li { grid-template-columns: minmax(0, 1fr) auto; }
+  .family-member-status { grid-column: 1; grid-row: 2; }
+  .family-remove-button { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 540px) {
   .family-section { padding: 0.9rem; }
