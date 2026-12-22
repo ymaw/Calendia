@@ -117,7 +117,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   actor uuid := auth.uid();
   invitation private.family_access_invitations%rowtype;
@@ -186,7 +186,7 @@ begin
 
   return found;
 end;
-$;
+$$;
 
 revoke all on function private.accept_family_invitation(bytea) from public, anon;
 grant execute on function private.accept_family_invitation(bytea) to authenticated;
