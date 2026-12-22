@@ -27,7 +27,7 @@ Cada concesión contiene cuatro permisos booleanos, administrados por el titular
 - `can_update`: editar los datos y reprogramar sus turnos.
 - `can_cancel`: cancelar turnos, sin conceder por sí solo permiso para editar sus demás campos.
 
-No existe permiso de eliminación de turnos para la cuenta delegada. El titular conserva el control total y puede revocar la concesión. La persona invitada puede desvincular su propia cuenta.
+No existe permiso de eliminación de turnos para la cuenta delegada. El permiso de lectura es requisito para habilitar creación, modificación o cancelación: no sería coherente permitir operar sobre datos que la cuenta no puede consultar. El titular conserva el control total y puede revocar la concesión. La persona invitada puede desvincular su propia cuenta.
 
 ### Invitación y aceptación
 
