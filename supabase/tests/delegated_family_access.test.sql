@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 
 select ok(
   exists (
@@ -205,6 +205,20 @@ select ok(
   and has_function_privilege('authenticated', 'public.revoke_family_invitation(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.list_family_access(uuid,uuid)', 'execute'),
   'la consulta y revocación de accesos requieren una sesión autenticada'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_constraint
+    where conname = 'family_access_grants_view_required'
+      and conrelid = 'public.family_access_grants'::regclass
+  )
+  and exists (
+    select 1 from pg_catalog.pg_constraint
+    where conname = 'family_access_invitations_view_required'
+      and conrelid = 'private.family_access_invitations'::regclass
+  ),
+  'crear, modificar o cancelar exige también permiso de lectura'
 );
 
 select * from finish();
