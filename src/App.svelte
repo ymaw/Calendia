@@ -518,7 +518,7 @@
   function printUpcomingAppointments() {
     if (!upcomingAppointments.length) return;
     const rows = upcomingShareRows();
-    const popup = window.open('', '_blank', 'noopener,noreferrer');
+    const popup = window.open('', '_blank');
     if (!popup) {
       agendaError = 'El navegador bloqueó la ventana de impresión. Permití ventanas emergentes para Calendia e intentá nuevamente.';
       return;
