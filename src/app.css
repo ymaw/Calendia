@@ -461,3 +461,19 @@ input:disabled{opacity:.65}
     width: 100%;
   }
 }
+
+
+.upcoming-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0.25rem 0 0.7rem;
+}
+.upcoming-export-actions .secondary-button {
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: 0.76rem;
+}
+@media print {
+  .upcoming-export-actions { display: none !important; }
+}
