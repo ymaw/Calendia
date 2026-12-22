@@ -17,6 +17,8 @@ create table public.family_access_grants (
   constraint family_access_grants_not_self check (owner_user_id <> member_user_id),
   constraint family_access_grants_has_permission
     check (can_view or can_create or can_update or can_cancel),
+  constraint family_access_grants_view_required
+    check (can_view or not (can_create or can_update or can_cancel)),
   constraint family_access_grants_family_owner_fkey
     foreign key (owner_user_id, family_member_id)
     references public.family_members (owner_user_id, id)
@@ -60,6 +62,8 @@ create table private.family_access_invitations (
     on delete cascade,
   constraint family_access_invitations_has_permission
     check (can_view or can_create or can_update or can_cancel),
+  constraint family_access_invitations_view_required
+    check (can_view or not (can_create or can_update or can_cancel)),
   constraint family_access_invitations_acceptance_consistency
     check (accepted_by is null or accepted_at is not null)
 );
