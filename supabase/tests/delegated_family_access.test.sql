@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(20);
 
 select ok(
   exists (
@@ -184,6 +184,27 @@ select ok(
     'private.enforce_delegated_appointment_write()'::regprocedure
   )) > 0,
   'el trigger verifica la propiedad anterior antes de permitir el bypass del titular'
+);
+
+select ok(
+  has_function_privilege('authenticated', 'public.accept_family_invitation(bytea)', 'execute')
+  and not has_function_privilege('anon', 'public.accept_family_invitation(bytea)', 'execute'),
+  'el RPC público de aceptación está limitado a usuarios autenticados'
+);
+
+select ok(
+  has_function_privilege('service_role', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute'),
+  'solo el servidor puede emitir invitaciones'
+);
+
+select ok(
+  has_function_privilege('authenticated', 'public.list_family_access(uuid,uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.revoke_family_access(uuid)', 'execute')
+  and has_function_privilege('authenticated', 'public.revoke_family_invitation(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.list_family_access(uuid,uuid)', 'execute'),
+  'la consulta y revocación de accesos requieren una sesión autenticada'
 );
 
 select * from finish();
