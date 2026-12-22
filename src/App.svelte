@@ -402,6 +402,7 @@
   let selectedDate = $state(toDateInput(new Date()));
   let showAppointmentForm = $state(false);
   let editingAppointmentId = $state<string | null>(null);
+  let isReschedulingAppointment = $state(false);
   let formTitle = $state('');
   let formCategory = $state('');
   let formDate = $state(toDateInput(new Date()));
@@ -818,6 +819,7 @@
 
   function openNewAppointment(date = selectedDate) {
     editingAppointmentId = null;
+    isReschedulingAppointment = false;
     formTitle = '';
     formCategory = '';
     formDate = date;
@@ -829,8 +831,9 @@
     agendaNotice = '';
   }
 
-  function openEditAppointment(item: Appointment) {
+  function openEditAppointment(item: Appointment, reschedule = false) {
     editingAppointmentId = item.id;
+    isReschedulingAppointment = reschedule;
     formTitle = item.title;
     formCategory = item.category ?? '';
     const start = new Date(item.starts_at);
@@ -920,7 +923,9 @@
           await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
         });
         showAppointmentForm = false;
-        agendaNotice = 'Actualizamos tu turno.';
+        agendaNotice = isReschedulingAppointment && previous && previous.starts_at !== appointment.starts_at
+          ? 'Reprogramamos tu turno. Quedó pendiente y el cambio se guardó en el historial.'
+          : 'Actualizamos tu turno.';
       } else {
         const { data, error } = await supabase
           .from('appointments')
@@ -1033,8 +1038,8 @@
     labelMenuAppointmentId = null;
     labelMenuKind = null;
     if (value === 'reschedule') {
-      openEditAppointment(item);
-      agendaNotice = 'Modificá la nueva fecha u hora y guardá. El turno quedará marcado como reprogramado.';
+      openEditAppointment(item, true);
+      agendaNotice = 'Elegí la nueva fecha u hora. Al guardar, el cambio quedará registrado y el turno seguirá pendiente.';
     } else if (value === 'cancel') {
       void cancelAppointment(item);
     } else if (value === 'completed') {
@@ -1253,7 +1258,7 @@
                       {/if}
                     </div>
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled'} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
                         {appointmentStateLabel(item)}
                       </button>
                       {#if labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
@@ -1450,7 +1455,7 @@
       {#if showAppointmentForm}
         <div class="modal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showAppointmentForm = false; }}>
           <section class="appointment-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-modal-title">
-            <div class="modal-heading"><div><p class="eyebrow">{editingAppointmentId ? 'ACTUALIZÁ TU AGENDA' : 'NUEVA CONSULTA'}</p><h2 id="appointment-modal-title">{editingAppointmentId ? 'Editar turno' : 'Agendar un turno'}</h2></div><button type="button" aria-label="Cerrar" onclick={() => showAppointmentForm = false}>×</button></div>
+            <div class="modal-heading"><div><p class="eyebrow">{editingAppointmentId ? isReschedulingAppointment ? 'REPROGRAMÁ TU AGENDA' : 'ACTUALIZÁ TU AGENDA' : 'NUEVA CONSULTA'}</p><h2 id="appointment-modal-title">{editingAppointmentId ? isReschedulingAppointment ? 'Reprogramar turno' : 'Editar turno' : 'Agendar un turno'}</h2></div><button type="button" aria-label="Cerrar" onclick={() => showAppointmentForm = false}>×</button></div>
             <form class="appointment-form" onsubmit={saveAppointment}>
               <label for="appointment-title">Motivo o especialidad</label>
               <input id="appointment-title" bind:value={formTitle} maxlength="120" placeholder="Ej. Consulta clínica" required />
@@ -1467,7 +1472,7 @@
               <label for="appointment-notes">Notas <span>(opcional)</span></label>
               <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
-              <div class="modal-actions"><button class="secondary-button" type="button" onclick={() => showAppointmentForm = false}>Volver</button><button class="primary-button" type="submit" disabled={savingAppointment}>{savingAppointment ? 'Guardando…' : editingAppointmentId ? 'Guardar cambios' : 'Agendar turno'}</button></div>
+              <div class="modal-actions"><button class="secondary-button" type="button" onclick={() => showAppointmentForm = false}>Volver</button><button class="primary-button" type="submit" disabled={savingAppointment}>{savingAppointment ? 'Guardando…' : isReschedulingAppointment ? 'Confirmar reprogramación' : editingAppointmentId ? 'Guardar cambios' : 'Agendar turno'}</button></div>
             </form>
           </section>
         </div>
