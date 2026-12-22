@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 
 select ok(
   exists (
@@ -157,12 +157,32 @@ select ok(
 );
 
 select ok(
+  has_function_privilege('authenticated', 'private.accept_family_invitation(bytea)', 'execute')
+  and not has_function_privilege('anon', 'private.accept_family_invitation(bytea)', 'execute')
+  and not has_function_privilege('public', 'private.accept_family_invitation(bytea)', 'execute'),
+  'solo una sesión autenticada puede intentar aceptar una invitación'
+);
+
+select ok(
   exists (
-    select 1 from pg_catalog.pg_constraint
-    where conname = 'family_access_invitations_acceptance_consistency'
-      and conrelid = 'private.family_access_invitations'::regclass
+    select 1 from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private'
+      and p.proname = 'accept_family_invitation'
+      and p.prosecdef
+      and p.proconfig @> array['search_path=""']
   ),
-  'la aceptación de una invitación debe registrar usuario y fecha conjuntamente'
+  'la aceptación atómica valida identidad y correo confirmado en una función privada'
+);
+
+select ok(
+  position('actor = old.owner_user_id' in pg_catalog.pg_get_functiondef(
+    'private.enforce_delegated_appointment_write()'::regprocedure
+  )) > 0
+  and position('actor = new.owner_user_id' in pg_catalog.pg_get_functiondef(
+    'private.enforce_delegated_appointment_write()'::regprocedure
+  )) > 0,
+  'el trigger verifica la propiedad anterior antes de permitir el bypass del titular'
 );
 
 select * from finish();
