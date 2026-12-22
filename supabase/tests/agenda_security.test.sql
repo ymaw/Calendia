@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(12);
 
 select ok(
   (
@@ -96,6 +96,55 @@ select ok(
       and indexdef ilike '%unique%'
   ),
   'los turnos tienen versión y la cola impide recordatorios duplicados por destinatario'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'appointment_state_history'
+      and c.relkind = 'r'
+      and c.relrowsecurity
+  ),
+  'el historial de estados existe con RLS habilitado'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public'
+      and tablename = 'appointment_state_history'
+      and policyname = 'appointment_state_history_select_own'
+      and cmd = 'SELECT'
+  ),
+  'el historial solo se consulta mediante una política de propietario'
+);
+
+select ok(
+  has_table_privilege('authenticated', 'public.appointment_state_history', 'select')
+  and not has_table_privilege('authenticated', 'public.appointment_state_history', 'insert')
+  and not has_table_privilege('authenticated', 'public.appointment_state_history', 'update')
+  and not has_table_privilege('authenticated', 'public.appointment_state_history', 'delete'),
+  'los clientes autenticados pueden leer, pero no falsificar ni alterar, el historial'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_trigger
+    where tgname = 'appointments_log_state_history'
+      and tgrelid = 'public.appointments'::regclass
+      and not tgisinternal
+  )
+  and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'appointments'
+      and column_name in ('transport_status', 'rescheduled_at')
+    group by table_schema, table_name
+    having count(*) = 2
+  ),
+  'los cambios de estado, traslado y fecha tienen soporte de persistencia e historial'
 );
 
 select * from finish();
