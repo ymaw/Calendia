@@ -226,6 +226,7 @@ begin
   if p_owner_user_id is null
      or p_family_member_id is null
      or p_token_hash is null
+     or p_invited_email is null
      or pg_catalog.octet_length(p_token_hash) <> 32
      or pg_catalog.char_length(pg_catalog.btrim(p_invited_email)) not between 3 and 320
      or not (coalesce(p_can_view, false) or coalesce(p_can_create, false)
