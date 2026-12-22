@@ -191,6 +191,196 @@ $$;
 revoke all on function private.accept_family_invitation(bytea) from public, anon;
 grant execute on function private.accept_family_invitation(bytea) to authenticated;
 
+-- Public RPC wrappers are deliberately narrow: no invitation token or grant table
+-- is exposed through direct table access.
+create or replace function public.accept_family_invitation(p_token_hash bytea)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.accept_family_invitation(p_token_hash);
+$$;
+
+revoke all on function public.accept_family_invitation(bytea) from public, anon;
+grant execute on function public.accept_family_invitation(bytea) to authenticated;
+
+create or replace function public.create_family_invitation(
+  p_owner_user_id uuid,
+  p_family_member_id uuid,
+  p_invited_email text,
+  p_token_hash bytea,
+  p_can_view boolean,
+  p_can_create boolean,
+  p_can_update boolean,
+  p_can_cancel boolean
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  invitation_id uuid;
+begin
+  if p_owner_user_id is null
+     or p_family_member_id is null
+     or p_token_hash is null
+     or pg_catalog.octet_length(p_token_hash) <> 32
+     or pg_catalog.char_length(pg_catalog.btrim(p_invited_email)) not between 3 and 320
+     or not (coalesce(p_can_view, false) or coalesce(p_can_create, false)
+             or coalesce(p_can_update, false) or coalesce(p_can_cancel, false)) then
+    raise exception 'invalid family invitation request' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1 from public.family_members fm
+     where fm.owner_user_id = p_owner_user_id
+       and fm.id = p_family_member_id
+       and fm.is_active
+  ) then
+    raise exception 'family member not found or inactive' using errcode = 'P0002';
+  end if;
+
+  update private.family_access_invitations
+     set revoked_at = pg_catalog.now()
+   where owner_user_id = p_owner_user_id
+     and family_member_id = p_family_member_id
+     and invited_email = pg_catalog.lower(pg_catalog.btrim(p_invited_email))
+     and accepted_at is null
+     and revoked_at is null
+     and expires_at <= pg_catalog.now();
+
+  insert into private.family_access_invitations (
+    owner_user_id, family_member_id, invited_email, token_hash,
+    can_view, can_create, can_update, can_cancel, expires_at
+  ) values (
+    p_owner_user_id, p_family_member_id,
+    pg_catalog.lower(pg_catalog.btrim(p_invited_email)), p_token_hash,
+    coalesce(p_can_view, false), coalesce(p_can_create, false),
+    coalesce(p_can_update, false), coalesce(p_can_cancel, false),
+    pg_catalog.now() + interval '24 hours'
+  )
+  returning id into invitation_id;
+
+  return invitation_id;
+end;
+$$;
+
+revoke all on function public.create_family_invitation(uuid, uuid, text, bytea, boolean, boolean, boolean, boolean) from public, anon, authenticated;
+grant execute on function public.create_family_invitation(uuid, uuid, text, bytea, boolean, boolean, boolean, boolean) to service_role;
+
+create or replace function public.list_family_access(
+  p_owner_user_id uuid,
+  p_family_member_id uuid
+)
+returns table (
+  record_kind text,
+  record_id uuid,
+  invited_email text,
+  member_user_id uuid,
+  can_view boolean,
+  can_create boolean,
+  can_update boolean,
+  can_cancel boolean,
+  created_at timestamptz,
+  expires_at timestamptz,
+  accepted_at timestamptz,
+  revoked_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or auth.uid() <> p_owner_user_id then
+    raise exception 'not authorized to list family access' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from public.family_members fm
+     where fm.owner_user_id = p_owner_user_id
+       and fm.id = p_family_member_id
+  ) then
+    return;
+  end if;
+
+  return query
+  select
+    'invitation'::text, i.id, i.invited_email, null::uuid,
+    i.can_view, i.can_create, i.can_update, i.can_cancel,
+    i.created_at, i.expires_at, i.accepted_at, i.revoked_at
+  from private.family_access_invitations i
+  where i.owner_user_id = p_owner_user_id
+    and i.family_member_id = p_family_member_id
+  union all
+  select
+    'grant'::text, g.id, null::text, g.member_user_id,
+    g.can_view, g.can_create, g.can_update, g.can_cancel,
+    g.created_at, null::timestamptz, null::timestamptz, g.revoked_at
+  from public.family_access_grants g
+  where g.owner_user_id = p_owner_user_id
+    and g.family_member_id = p_family_member_id
+  order by 9 desc;
+end;
+$$;
+
+revoke all on function public.list_family_access(uuid, uuid) from public, anon;
+grant execute on function public.list_family_access(uuid, uuid) to authenticated;
+
+create or replace function public.revoke_family_access(p_grant_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor uuid := auth.uid();
+begin
+  if actor is null then
+    return false;
+  end if;
+
+  update public.family_access_grants
+     set revoked_at = pg_catalog.now()
+   where id = p_grant_id
+     and revoked_at is null
+     and (owner_user_id = actor or member_user_id = actor);
+
+  return found;
+end;
+$$;
+
+revoke all on function public.revoke_family_access(uuid) from public, anon;
+grant execute on function public.revoke_family_access(uuid) to authenticated;
+
+create or replace function public.revoke_family_invitation(p_invitation_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor uuid := auth.uid();
+begin
+  if actor is null then
+    return false;
+  end if;
+
+  update private.family_access_invitations
+     set revoked_at = pg_catalog.now()
+   where id = p_invitation_id
+     and owner_user_id = actor
+     and accepted_at is null
+     and revoked_at is null;
+
+  return found;
+end;
+$$;
+
+revoke all on function public.revoke_family_invitation(uuid) from public, anon;
+grant execute on function public.revoke_family_invitation(uuid) to authenticated;
+
 create or replace function private.enforce_delegated_appointment_write()
 returns trigger
 language plpgsql
