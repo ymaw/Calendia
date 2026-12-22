@@ -188,7 +188,7 @@ input:disabled{opacity:.65}
 
 .appointment-labels{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px;margin-top:-3px}
 .appointment-label-control{position:relative;display:inline-flex}
-.state-label{display:inline-flex;align-items:center;min-height:27px;padding:5px 9px;border:1px solid transparent;border-radius:999px;font:700 .66rem/1.2 inherit;cursor:pointer}
+.state-label{display:inline-flex;align-items:center;min-height:27px;padding:5px 9px;border:1px solid transparent;border-radius:999px;font-family:inherit;font-size:.66rem;font-weight:700;line-height:1.2;cursor:pointer}
 .state-label::after{content:"⌄";margin-left:6px;font-size:.72rem}
 .transport-none{border-color:var(--border);background:var(--surface);color:var(--muted)}
 .transport-requested{border-color:#9BC8EF;background:#EAF4FD;color:#185D96}
