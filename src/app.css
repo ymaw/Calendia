@@ -219,6 +219,17 @@ input:disabled{opacity:.65}
 .history-toggle small{color:var(--subtle);font-size:.72rem}
 .history-toggle>span:last-child{font-size:1.2rem}
 .history-list{padding:0 20px 12px}
+.history-subsection{padding:0 20px 12px}
+.history-subsection h3{margin:0 0 9px;color:var(--muted);font-size:.76rem;font-weight:750}
+.history-feedback{margin:0;padding:8px 0 12px;color:var(--subtle);font-size:.76rem;line-height:1.45}
+.state-history-list{padding:0}
+.state-history-item{display:grid;gap:5px;padding:11px 0;border-top:1px solid var(--border)}
+.state-history-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.state-history-heading strong{color:var(--ink);font-size:.78rem}
+.state-history-heading time,.state-history-item small{color:var(--subtle);font-size:.68rem}
+.state-history-item p{margin:0;color:var(--muted);font-size:.74rem;line-height:1.45;overflow-wrap:anywhere}
+.state-history-item p strong{color:var(--ink)}
+.appointment-history-subsection{padding-top:7px;border-top:1px solid var(--border)}
 .history-item{display:grid;grid-template-columns:1fr 1.2fr auto;gap:10px;padding:11px 0;border-top:1px solid var(--border);font-size:.73rem}
 .history-item span,.history-item small{color:var(--subtle)}
 .history-item strong{color:var(--ink)}
