@@ -151,6 +151,8 @@
       appointments = [];
       familyMembers = [];
       formFamilyMemberId = '';
+      labelMenuAppointmentId = null;
+      labelMenuKind = null;
       pendingConflicts = [];
       syncPendingCount = 0;
       syncConflictCount = 0;
@@ -380,6 +382,8 @@
     owner_user_id: string;
     version: number;
     cancelled_at: string | null;
+    transport_status: 'none' | 'requested' | 'approved';
+    rescheduled_at: string | null;
   };
 
   type FamilyMember = { id: string; display_name: string; relationship_label: string | null; is_active: boolean };
@@ -405,6 +409,8 @@
   let formLocation = $state('');
   let formNotes = $state('');
   let formFamilyMemberId = $state('');
+  let labelMenuAppointmentId = $state<string | null>(null);
+  let labelMenuKind = $state<'transport' | 'state' | null>(null);
   let savingAppointment = $state(false);
   let showHistory = $state(false);
   let showCalendar = $state(false);
@@ -744,7 +750,7 @@
       for (let from = 0; ; from += pageSize) {
         const { data, error } = await supabase
           .from('appointments')
-          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
           .eq('owner_user_id', ownerUserId)
           .order('starts_at', { ascending: true })
           .order('id', { ascending: true })
@@ -864,8 +870,13 @@
       notes: formNotes.trim() || null,
       status: 'scheduled' as const,
       cancelled_at: null,
-      family_member_id: formFamilyMemberId || null
+      family_member_id: formFamilyMemberId || null,
+      transport_status: previous?.transport_status ?? 'none',
+      rescheduled_at: previous?.rescheduled_at ?? null
     } as Appointment;
+    if (previous && previous.starts_at !== appointment.starts_at) {
+      appointment.rescheduled_at = new Date().toISOString();
+    }
 
     try {
       if (!navigator.onLine) {
@@ -889,12 +900,14 @@
             notes: appointment.notes,
             family_member_id: appointment.family_member_id,
             status: appointment.status,
+            transport_status: appointment.transport_status,
+            rescheduled_at: appointment.rescheduled_at,
             cancelled_at: null
           })
           .eq('id', appointment.id)
           .eq('owner_user_id', ownerUserId)
           .eq('version', previous?.version ?? 0)
-          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
           .maybeSingle();
 
         if (error) throw error;
@@ -912,7 +925,7 @@
         const { data, error } = await supabase
           .from('appointments')
           .insert(appointment)
-          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
           .single();
         if (error) throw error;
         await withAccountLock(ownerUserId, 'storage', async () => {
@@ -956,8 +969,84 @@
     }
   }
 
+  function appointmentStateLabel(item: Appointment) {
+    if (item.status === 'cancelled') return 'Cancelado';
+    if (item.status === 'completed') return 'Turno asistido';
+    return item.rescheduled_at ? 'Reprogramado' : 'Turno pendiente';
+  }
+
+  function toggleLabelMenu(appointmentId: string, kind: 'transport' | 'state') {
+    if (labelMenuAppointmentId === appointmentId && labelMenuKind === kind) {
+      labelMenuAppointmentId = null;
+      labelMenuKind = null;
+    } else {
+      labelMenuAppointmentId = appointmentId;
+      labelMenuKind = kind;
+    }
+  }
+
+  async function updateAppointmentLabels(
+    item: Appointment,
+    patch: Partial<Pick<Appointment, 'status' | 'transport_status' | 'cancelled_at'>>
+  ) {
+    if (!supabase || !session || savingAppointment || item.status === 'cancelled') return;
+    savingAppointment = true;
+    agendaError = '';
+    const ownerUserId = session.user.id;
+    const updated: Appointment = { ...item, ...patch };
+    try {
+      if (!navigator.onLine) {
+        await persistAppointmentLocally(ownerUserId, updated, 'update', item.version,
+          () => session?.user.id === ownerUserId);
+        appointments = appointments.map((entry) => entry.id === item.id ? updated : entry);
+        await refreshPendingCount(ownerUserId);
+        agendaNotice = 'Cambio guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
+      } else {
+        const { data, error } = await supabase.from('appointments')
+          .update(patch)
+          .eq('id', item.id).eq('owner_user_id', ownerUserId).eq('version', item.version)
+          .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at').maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de modificarlo.';
+          return;
+        }
+        await withAccountLock(ownerUserId, 'storage', async () => {
+          if (session?.user.id !== ownerUserId) return;
+          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
+        });
+        appointments = appointments.map((entry) => entry.id === item.id ? data as Appointment : entry);
+        agendaNotice = patch.status === 'completed'
+          ? 'Marcamos el turno como asistido.'
+          : patch.transport_status !== undefined ? 'Actualizamos el estado del traslado.' : 'Actualizamos el estado del turno.';
+      }
+      labelMenuAppointmentId = null;
+      labelMenuKind = null;
+    } catch {
+      agendaError = 'No pudimos actualizar el turno. Tus cambios anteriores siguen guardados.';
+    } finally {
+      savingAppointment = false;
+    }
+  }
+
+  function chooseAppointmentState(item: Appointment, value: 'pending' | 'completed' | 'reschedule' | 'cancel') {
+    labelMenuAppointmentId = null;
+    labelMenuKind = null;
+    if (value === 'reschedule') {
+      openEditAppointment(item);
+      agendaNotice = 'Modificá la nueva fecha u hora y guardá. El turno quedará marcado como reprogramado.';
+    } else if (value === 'cancel') {
+      void cancelAppointment(item);
+    } else if (value === 'completed') {
+      void updateAppointmentLabels(item, { status: 'completed', cancelled_at: null });
+    } else if (item.status === 'completed') {
+      void updateAppointmentLabels(item, { status: 'scheduled', cancelled_at: null });
+    }
+  }
+
   async function cancelAppointment(item: Appointment) {
     if (!supabase || !session || busy || savingAppointment || item.status !== 'scheduled') return;
+    if (!window.confirm('¿Querés cancelar este turno? Esta acción quedará registrada en el historial.')) return;
     savingAppointment = true;
     try {
   agendaError = '';
@@ -986,7 +1075,7 @@
         .eq('id', item.id)
         .eq('owner_user_id', ownerUserId)
         .eq('version', item.version)
-        .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at')
+        .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
         .maybeSingle();
   
       if (error) {
@@ -1150,6 +1239,36 @@
                 <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
                   <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                  <div class="appointment-labels">
+                    <div class="appointment-label-control">
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                        {item.transport_status === 'requested' ? 'Traslado solicitado' : item.transport_status === 'approved' ? 'Traslado aprobado' : 'Sin traslado'}
+                      </button>
+                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                        <div class="label-menu" role="group" aria-label="Estado del traslado">
+                          <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
+                          <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
+                          <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'approved' })}>Traslado aprobado</button>
+                        </div>
+                      {/if}
+                    </div>
+                    <div class="appointment-label-control">
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                        {appointmentStateLabel(item)}
+                      </button>
+                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                        <div class="label-menu" role="group" aria-label="Estado del turno">
+                          {#if item.status === 'scheduled'}
+                            <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
+                            <button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>
+                            <button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>
+                          {:else if item.status === 'completed'}
+                            <button type="button" onclick={() => chooseAppointmentState(item, 'pending')}>Volver a pendiente</button>
+                          {/if}
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
                   {#if item.status === 'scheduled'}
                     <div class="appointment-actions">
                       <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
@@ -1262,7 +1381,37 @@
                   <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
                     <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
                     <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
-                    {#if item.status === 'scheduled'}
+                    <div class="appointment-labels">
+                    <div class="appointment-label-control">
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                        {item.transport_status === 'requested' ? 'Traslado solicitado' : item.transport_status === 'approved' ? 'Traslado aprobado' : 'Sin traslado'}
+                      </button>
+                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                        <div class="label-menu" role="group" aria-label="Estado del traslado">
+                          <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
+                          <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
+                          <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'approved' })}>Traslado aprobado</button>
+                        </div>
+                      {/if}
+                    </div>
+                    <div class="appointment-label-control">
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                        {appointmentStateLabel(item)}
+                      </button>
+                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                        <div class="label-menu" role="group" aria-label="Estado del turno">
+                          {#if item.status === 'scheduled'}
+                            <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
+                            <button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>
+                            <button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>
+                          {:else if item.status === 'completed'}
+                            <button type="button" onclick={() => chooseAppointmentState(item, 'pending')}>Volver a pendiente</button>
+                          {/if}
+                        </div>
+                      {/if}
+                    </div>
+                  </div>
+                  {#if item.status === 'scheduled'}
                       <div class="appointment-actions">
                         <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
                         <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
