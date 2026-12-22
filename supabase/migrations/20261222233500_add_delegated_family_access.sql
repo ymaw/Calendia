@@ -216,6 +216,10 @@ begin
       raise exception 'not authorized to create appointments for this family member'
         using errcode = '42501';
     end if;
+    new.version := 1;
+    new.created_at := pg_catalog.now();
+    new.updated_at := pg_catalog.now();
+    new.rescheduled_at := null;
     return new;
   end if;
 
@@ -226,6 +230,8 @@ begin
   end if;
 
   if actor = new.owner_user_id
+     or old.id is distinct from new.id
+     or old.created_at is distinct from new.created_at
      or old.owner_user_id <> new.owner_user_id
      or old.family_member_id is null
      or old.family_member_id is distinct from new.family_member_id
@@ -246,7 +252,9 @@ begin
     and old.notes is not distinct from new.notes
     and old.transport_status is not distinct from new.transport_status
     and old.rescheduled_at is not distinct from new.rescheduled_at
-    and old.family_member_id is not distinct from new.family_member_id;
+    and old.family_member_id is not distinct from new.family_member_id
+    and old.id is not distinct from new.id
+    and old.created_at is not distinct from new.created_at;
 
   if is_cancel_only then
     if not private.has_family_permission(old.owner_user_id, old.family_member_id, 'cancel') then
