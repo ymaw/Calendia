@@ -570,19 +570,43 @@
     finally { familyBusy = false; }
   }
 
-  async function deactivateFamilyMember(member: FamilyMember) {
+  async function removeFamilyMember(member: FamilyMember) {
     const ownerUserId = session?.user.id;
-    if (!supabase || !ownerUserId || familyBusy || !member.is_active) return;
-    familyBusy = true; familyError = '';
+    if (!supabase || !ownerUserId || familyBusy) return;
+    familyBusy = true;
+    familyError = '';
     try {
-      const { error } = await supabase.from('family_members').update({ is_active: false })
-        .eq('id', member.id).eq('owner_user_id', ownerUserId);
-      if (error) throw error;
-      familyMembers = familyMembers.map((item) => item.id === member.id ? { ...item, is_active: false } : item);
+      const { count, error: countError } = await supabase.from('appointments')
+        .select('id', { count: 'exact', head: true })
+        .eq('owner_user_id', ownerUserId)
+        .eq('family_member_id', member.id);
+      if (countError) throw countError;
+
+      if ((count ?? 0) > 0) {
+        const confirmed = window.confirm(
+          `${member.display_name} tiene ${count} turno(s) asociado(s). Para conservar el historial y los datos de esos turnos, no borraremos el registro: quedará archivado y ya no aparecerá al crear nuevos turnos. ¿Querés continuar?`
+        );
+        if (!confirmed) return;
+        const { error } = await supabase.from('family_members').update({ is_active: false })
+          .eq('id', member.id).eq('owner_user_id', ownerUserId);
+        if (error) throw error;
+        familyMembers = familyMembers.map((item) => item.id === member.id ? { ...item, is_active: false } : item);
+        agendaNotice = 'El familiar quedó archivado. Los turnos anteriores conservan su asociación.';
+      } else {
+        const confirmed = window.confirm(`¿Eliminar definitivamente a ${member.display_name}? Esta acción no se puede deshacer.`);
+        if (!confirmed) return;
+        const { error } = await supabase.from('family_members').delete()
+          .eq('id', member.id).eq('owner_user_id', ownerUserId);
+        if (error) throw error;
+        familyMembers = familyMembers.filter((item) => item.id !== member.id);
+        agendaNotice = 'El familiar se eliminó correctamente.';
+      }
       if (formFamilyMemberId === member.id) formFamilyMemberId = '';
-      agendaNotice = 'El familiar quedó archivado. Los turnos anteriores conservan su asociación.';
-    } catch { familyError = 'No pudimos actualizar este familiar. Intentá nuevamente.'; }
-    finally { familyBusy = false; }
+    } catch {
+      familyError = 'No pudimos eliminar este familiar. Intentá nuevamente.';
+    } finally {
+      familyBusy = false;
+    }
   }
 
   async function refreshPendingCount(ownerUserId: string) {
@@ -1295,7 +1319,7 @@
             </form>
             {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
             {#if familyMembers.length === 0}<p class="empty-agenda">Todavía no agregaste familiares.</p>{:else}
-              <ul>{#each familyMembers as member (member.id)}<li><strong>{member.display_name}</strong> · {member.is_active ? 'Activo' : 'Archivado'} {#if member.is_active}<button type="button" class="text-button" disabled={familyBusy} onclick={() => deactivateFamilyMember(member)}>Archivar</button>{/if}</li>{/each}</ul>
+              <ul>{#each familyMembers as member (member.id)}<li><strong>{member.display_name}</strong><span class="family-member-status">{member.is_active ? 'Activo' : 'Archivado'}</span><button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(member)}>Eliminar</button></li>{/each}</ul>
             {/if}
           {/if}
         </section>
