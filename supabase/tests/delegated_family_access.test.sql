@@ -179,6 +179,9 @@ select ok(
   )) > 0
   and position('actor = new.owner_user_id' in pg_catalog.pg_get_functiondef(
     'private.enforce_delegated_appointment_write()'::regprocedure
+  )) > 0
+  and position('old.id is distinct from new.id' in pg_catalog.pg_get_functiondef(
+    'private.enforce_delegated_appointment_write()'::regprocedure
   )) > 0,
   'el trigger verifica la propiedad anterior antes de permitir el bypass del titular'
 );
