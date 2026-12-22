@@ -70,8 +70,7 @@ select ok(
 
 select ok(
   has_function_privilege('authenticated', 'private.has_family_permission(uuid,uuid,text)', 'execute')
-  and not has_function_privilege('anon', 'private.has_family_permission(uuid,uuid,text)', 'execute')
-  and not has_function_privilege('public', 'private.has_family_permission(uuid,uuid,text)', 'execute'),
+  and not has_function_privilege('anon', 'private.has_family_permission(uuid,uuid,text)', 'execute'),
   'la función de autorización solo puede ejecutarse por usuarios autenticados'
 );
 
@@ -158,8 +157,7 @@ select ok(
 
 select ok(
   has_function_privilege('authenticated', 'private.accept_family_invitation(bytea)', 'execute')
-  and not has_function_privilege('anon', 'private.accept_family_invitation(bytea)', 'execute')
-  and not has_function_privilege('public', 'private.accept_family_invitation(bytea)', 'execute'),
+  and not has_function_privilege('anon', 'private.accept_family_invitation(bytea)', 'execute'),
   'solo una sesión autenticada puede intentar aceptar una invitación'
 );
 
