@@ -617,3 +617,43 @@ input:disabled{opacity:.65}
   color: #B65C5C;
   font-size: 0.76rem;
 }
+
+
+/* Ajustes de legibilidad y navegación móvil. */
+.appointment-card { grid-template-columns: minmax(92px, max-content) minmax(0,1fr) minmax(104px,126px); }
+.appointment-time { min-width: 0; }
+.appointment-time strong { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .94rem; letter-spacing: -.025em; }
+.state-label.transport-requested,.state-label.transport-approved,.state-label.transport-none { width:100%; min-height:34px; padding:7px 10px; font-size:.72rem; line-height:1.15; white-space:nowrap; }
+.appointment-labels { min-width:0; }
+.label-menu { z-index:20; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:var(--shadow); }
+.label-menu button { color:var(--ink); background:transparent; border-radius:8px; }
+.label-menu button:hover { background:var(--surface-soft,var(--page)); }
+.state-history-item { border:0; border-top:1px solid var(--border); padding:10px 0; }
+.state-history-item summary { cursor:pointer; list-style:none; }
+.state-history-item summary::-webkit-details-marker { display:none; }
+.state-history-item summary::after { content:'Ver detalle +'; color:var(--brand); font-size:.68rem; white-space:nowrap; }
+.state-history-item[open] summary::after { content:'Ocultar −'; }
+.state-history-item:not([open]) > p,.state-history-item:not([open]) > small { display:none; }
+.mobile-bottom-nav { display:none; }
+@media(max-width:540px) {
+  .appointment-card { grid-template-columns:minmax(90px,max-content) minmax(0,1fr) minmax(96px,112px); gap:8px; padding:11px; }
+  .appointment-time strong { font-size:.86rem; }
+  .appointment-labels { max-width:none; grid-column:3; grid-row:1 / span 2; }
+  .state-label.transport-requested,.state-label.transport-approved,.state-label.transport-none { padding:6px 7px; font-size:.66rem; }
+  .mobile-bottom-nav { position:fixed; z-index:50; inset:auto 0 0; display:grid; grid-template-columns:1fr 1fr 1.1fr 1fr 1fr; align-items:end; gap:2px; padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); border-top:1px solid var(--border); background:color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter:blur(16px); box-shadow:0 -8px 24px rgba(0,0,0,.10); }
+  .mobile-bottom-nav button { display:grid; justify-items:center; align-content:center; gap:3px; min-width:0; min-height:42px; padding:2px; border:0; background:transparent; color:var(--muted); cursor:pointer; }
+  .mobile-bottom-nav button span { font-size:1.1rem; line-height:1; }
+  .mobile-bottom-nav button small { font-size:.61rem; font-weight:650; }
+  .mobile-bottom-nav .mobile-add-button { width:52px; height:52px; justify-self:center; margin-top:-23px; border:4px solid var(--surface); border-radius:50%; background:var(--brand); color:white; box-shadow:0 5px 16px color-mix(in srgb,var(--brand) 35%,transparent); }
+  .mobile-bottom-nav .mobile-add-button span { font-size:1.7rem; }
+  .agenda-page { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+  .agenda-account { margin-bottom:10px; }
+}
+@media(min-width:541px) { .mobile-bottom-nav { display:none !important; } }
+
+/* Los diálogos y superficies emergentes mantienen el lenguaje visual de Calendia. */
+dialog,.modal-panel,.appointment-modal,.family-invite-form,.label-menu {
+  color:var(--ink); background:var(--surface); border-color:var(--border); border-radius:16px; box-shadow:var(--shadow);
+}
+dialog::backdrop,.modal-backdrop { background:rgba(8,18,34,.62); backdrop-filter:blur(4px); }
+dialog button,.modal-panel button { font:inherit; }
