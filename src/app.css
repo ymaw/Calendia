@@ -721,3 +721,46 @@ dialog button,.modal-panel button { font:inherit; }
 .confirmation-modal .danger-button { border-color:#a83f48; background:#a83f48; color:#fff; }
 :root[data-theme="dark"] .confirmation-modal .danger-button { border-color:#b95760; background:#b95760; color:#fff; }
 .confirmation-backdrop { z-index:40; }
+
+
+/* Tarjetas: hora con jerarquía visual, etiquetas completas y acciones al pie. */
+.appointment-card { grid-template-columns:minmax(112px,max-content) minmax(0,1fr) minmax(118px,max-content); align-items:start; }
+.appointment-time { align-content:start; gap:3px; }
+.appointment-time > strong { display:grid; justify-items:start; gap:0; white-space:nowrap; line-height:1; font-size:1.18rem; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
+.appointment-time-clock { font-size:1.2rem; font-weight:800; }
+.appointment-time-period { display:block; margin-top:3px; font-size:.72rem; font-weight:750; line-height:1; }
+.appointment-labels .appointment-state-pending,.appointment-labels .appointment-state-completed,.appointment-labels .appointment-state-cancelled,.appointment-labels .appointment-state-rescheduled { white-space:nowrap; overflow-wrap:normal; word-break:normal; min-width:max-content; }
+.appointment-actions { grid-column:1/-1; display:flex; justify-content:flex-end; align-items:center; gap:16px; margin-top:4px; padding-top:9px; border-top:1px solid var(--border); }
+.appointment-actions button { padding:5px 2px; }
+@media(max-width:540px) {
+ .appointment-card { grid-template-columns:minmax(100px,max-content) minmax(0,1fr); align-items:start; gap:9px 12px; padding:12px; }
+ .appointment-time > strong { font-size:1.12rem; }
+ .appointment-time-clock { font-size:1.16rem; }
+ .appointment-time-period { font-size:.72rem; }
+ .appointment-labels { grid-column:1/-1; grid-row:auto; display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-self:start; justify-content:flex-start; gap:7px; max-width:100%; width:100%; }
+ .appointment-label-control { width:auto; }
+ .appointment-labels .state-label { width:auto; max-width:none; }
+ .appointment-labels .appointment-state-pending,.appointment-labels .appointment-state-completed,.appointment-labels .appointment-state-cancelled,.appointment-labels .appointment-state-rescheduled { min-width:0; white-space:nowrap; }
+ .appointment-actions { grid-column:1/-1; grid-row:auto; margin-top:2px; }
+}
+/* Calendario compacto propio del formulario, sin controles nativos del navegador. */
+.appointment-date-field { position:relative; min-width:0; }
+.appointment-date-input-row { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:7px; }
+.appointment-date-input-row input { min-width:0; }
+.date-picker-trigger { display:grid; place-items:center; min-height:45px; border:1px solid var(--border); border-radius:10px; background:var(--page); color:var(--brand); font-size:1.2rem; cursor:pointer; }
+.appointment-date-picker { position:absolute; z-index:30; top:calc(100% + 7px); left:0; width:min(100%,310px); padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); color:var(--ink); box-shadow:var(--shadow); }
+.appointment-date-picker-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+.appointment-date-picker-heading strong { font-size:.82rem; text-transform:capitalize; }
+.appointment-date-picker-heading button { display:grid; place-items:center; width:30px; height:30px; border:1px solid var(--border); border-radius:8px; background:var(--page); color:var(--ink); font-size:1.1rem; cursor:pointer; }
+.appointment-date-picker-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; }
+.appointment-date-picker-grid button { display:grid; place-items:center; min-width:0; aspect-ratio:1; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--ink); font-size:.76rem; cursor:pointer; }
+.appointment-date-picker-grid button:hover { background:var(--brand-soft); }
+.appointment-date-picker-grid button.outside { color:var(--subtle); opacity:.55; }
+.appointment-date-picker-grid button.selected { border-color:var(--brand); background:var(--brand-soft); color:var(--brand-deep); font-weight:800; }
+.appointment-date-picker-weekdays { margin-bottom:4px; }
+.appointment-date-picker-weekdays span { padding:5px 0; color:var(--subtle); font-size:.66rem; font-weight:750; text-align:center; }
+/* Señalización de días con turnos en el calendario general. */
+.calendar-day.has-events { background:color-mix(in srgb,var(--accent-soft) 78%,transparent); }
+.calendar-day.has-events:not(.selected) { border-color:color-mix(in srgb,var(--accent) 28%,transparent); }
+.calendar-day-count { position:absolute; right:4px; top:3px; min-width:13px; height:13px; padding:0 3px; border-radius:8px; background:var(--accent); color:#fff; font-size:.55rem; font-weight:800; line-height:13px; text-align:center; }
+.calendar-day i { bottom:5px; width:5px; height:5px; }
