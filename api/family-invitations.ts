@@ -90,15 +90,8 @@ export default async function handler(req: any, res: any) {
       return json(res, 400, { error: 'No podés enviarte una invitación a tu propia cuenta.' });
     }
 
-    stage = 'family_lookup';
-    const familyResponse = await fetch(
-      `${supabaseUrl}/rest/v1/family_members?id=eq.${encodeURIComponent(familyMemberId)}&owner_user_id=eq.${encodeURIComponent(user.id)}&select=display_name,is_active`,
-      { headers: { apikey: serviceRoleKey } },
-    );
-    if (!familyResponse.ok) throw new Error('family_lookup_failed');
-    const familyRows = await familyResponse.json() as Array<{ display_name: string; is_active: boolean }>;
-    const family = familyRows[0];
-    if (!family || !family.is_active) return json(res, 404, { error: 'No encontramos un familiar activo para compartir.' });
+    // The service-role RPC validates ownership and active family membership atomically.
+    // Avoid direct table reads here: service-role keys intentionally have no broad table grants.
 
     const tokenBytes = new Uint8Array(32);
     crypto.getRandomValues(tokenBytes);
@@ -152,7 +145,7 @@ export default async function handler(req: any, res: any) {
         sender: { name: senderName, email: senderEmail },
         to: [{ email }],
         subject: 'Te invitaron a compartir turnos en Calendia',
-        htmlContent: invitationEmailHtml(family.display_name, invitationUrl.toString(), dateLabel),
+        htmlContent: invitationEmailHtml('tu familiar', invitationUrl.toString(), dateLabel),
         tags: ['calendia-family-invitation'],
       }),
     });
