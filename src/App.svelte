@@ -26,6 +26,24 @@
   let session = $state<Session | null>(null);
   let message = $state('');
   let messageType = $state<'success' | 'error' | 'info'>('info');
+  type ConfirmationRequest = { title: string; message: string; confirmLabel: string; destructive?: boolean };
+  let confirmationRequest = $state<ConfirmationRequest | null>(null);
+  let confirmationResolver: ((confirmed: boolean) => void) | null = null;
+
+  function requestConfirmation(request: ConfirmationRequest): Promise<boolean> {
+    return new Promise((resolve) => {
+      confirmationResolver = resolve;
+      confirmationRequest = request;
+    });
+  }
+
+  function settleConfirmation(confirmed: boolean) {
+    const resolve = confirmationResolver;
+    confirmationResolver = null;
+    confirmationRequest = null;
+    resolve?.(confirmed);
+  }
+
 
   function applyTheme(nextTheme: Theme) {
     theme = nextTheme;
@@ -336,9 +354,12 @@
       let error: Error | null = null;
       if (ownerUserId) {
         const pending = await offlineAppointments.listPending(ownerUserId);
-        if (pending.length && !window.confirm(
-          `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`
-        )) return;
+        if (pending.length && !(await requestConfirmation({
+          title: 'Cerrar sesión',
+          message: `Tenés ${pending.length} cambio(s) pendiente(s) de sincronización. Si cerrás sesión ahora, se eliminarán de este dispositivo. ¿Querés continuar?`,
+          confirmLabel: 'Cerrar sesión',
+          destructive: true
+        }))) return;
         // Mantenemos ambos bloqueos hasta que Supabase confirme el cierre.
         // Las escrituras que esperaban el bloqueo comprobarán que la sesión siga activa.
         const result = await withAccountLock(ownerUserId, 'sync', () =>
@@ -537,7 +558,12 @@
     const description = record.record_kind === 'invitation'
       ? `la invitación para ${record.invited_email ?? 'este correo'}`
       : 'el acceso de esta cuenta';
-    if (!window.confirm(`¿Querés revocar ${description}? La persona perderá el acceso en su próxima solicitud.`)) return;
+    if (!(await requestConfirmation({
+      title: 'Revocar acceso',
+      message: `¿Querés revocar ${description}? La persona perderá el acceso en su próxima solicitud.`,
+      confirmLabel: 'Revocar acceso',
+      destructive: true
+    }))) return;
     inviteBusy = true;
     inviteError = '';
     try {
@@ -734,9 +760,12 @@
       if (countError) throw countError;
 
       if ((count ?? 0) > 0) {
-        const confirmed = window.confirm(
-          `${member.display_name} tiene ${count} turno(s) asociado(s). Para conservar el historial y los datos de esos turnos, no borraremos el registro: quedará archivado y ya no aparecerá al crear nuevos turnos. ¿Querés continuar?`
-        );
+        const confirmed = await requestConfirmation({
+          title: 'Archivar familiar',
+          message: `${member.display_name} tiene ${count} turno(s) asociado(s). Para conservar el historial y los datos de esos turnos, el registro quedará archivado y ya no aparecerá al crear nuevos turnos. ¿Querés continuar?`,
+          confirmLabel: 'Archivar',
+          destructive: true
+        });
         if (!confirmed) return;
         const { error } = await supabase.from('family_members').update({ is_active: false })
           .eq('id', member.id).eq('owner_user_id', ownerUserId);
@@ -749,7 +778,12 @@
         }
         agendaNotice = 'El familiar quedó archivado. Los turnos anteriores conservan su asociación.';
       } else {
-        const confirmed = window.confirm(`¿Eliminar definitivamente a ${member.display_name}? Esta acción no se puede deshacer.`);
+        const confirmed = await requestConfirmation({
+          title: 'Eliminar familiar',
+          message: `¿Eliminar definitivamente a ${member.display_name}? Esta acción no se puede deshacer.`,
+          confirmLabel: 'Eliminar',
+          destructive: true
+        });
         if (!confirmed) return;
         const { error } = await supabase.from('family_members').delete()
           .eq('id', member.id).eq('owner_user_id', ownerUserId);
@@ -1261,7 +1295,12 @@
 
   async function cancelAppointment(item: Appointment) {
     if (!supabase || !session || busy || savingAppointment || item.status !== 'scheduled') return;
-    if (!window.confirm('¿Querés cancelar este turno? Esta acción quedará registrada en el historial.')) return;
+    if (!(await requestConfirmation({
+      title: 'Cancelar turno',
+      message: '¿Querés cancelar este turno? Esta acción quedará registrada en el historial.',
+      confirmLabel: 'Cancelar turno',
+      destructive: true
+    }))) return;
     savingAppointment = true;
     try {
   agendaError = '';
@@ -1728,6 +1767,19 @@
           <button class="text-button" type="button" onclick={signOut} disabled={busy || savingAppointment}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
         </div>
       </section>
+
+      {#if confirmationRequest}
+        <div class="modal-backdrop confirmation-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) settleConfirmation(false); }}>
+          <section class="appointment-modal confirmation-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+            <div class="modal-heading"><div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="confirmation-title">{confirmationRequest.title}</h2></div></div>
+            <p id="confirmation-message" class="confirmation-message">{confirmationRequest.message}</p>
+            <div class="modal-actions">
+              <button class="secondary-button" type="button" onclick={() => settleConfirmation(false)}>Volver</button>
+              <button class:danger-button={confirmationRequest.destructive} class="primary-button" type="button" onclick={() => settleConfirmation(true)}>{confirmationRequest.confirmLabel}</button>
+            </div>
+          </section>
+        </div>
+      {/if}
 
       {#if showAppointmentForm}
         <div class="modal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showAppointmentForm = false; }}>
