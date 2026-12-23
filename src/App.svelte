@@ -570,7 +570,7 @@
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('family_invitation');
       window.history.replaceState({}, '', cleanUrl.toString());
-      notify('Aceptaste la invitación. Ya podés acceder a los turnos que te compartieron.', 'success');
+      notify('Aceptaste la invitación. El vínculo quedó registrado; estamos completando la vista de turnos compartidos.', 'success');
       await loadAppointments();
     } catch {
       notify('No pudimos validar la invitación. Revisá tu conexión e intentá nuevamente.', 'error');
@@ -1540,9 +1540,9 @@
                 <fieldset class="family-permissions">
                   <legend>Permisos que vas a conceder</legend>
                   <label><input type="checkbox" bind:checked={inviteCanView} disabled={inviteCanCreate || inviteCanUpdate || inviteCanCancel} /> Ver turnos e historial</label>
-                  <label><input type="checkbox" bind:checked={inviteCanCreate} /> Crear turnos</label>
-                  <label><input type="checkbox" bind:checked={inviteCanUpdate} /> Modificar y reprogramar turnos</label>
-                  <label><input type="checkbox" bind:checked={inviteCanCancel} /> Cancelar turnos</label>
+                  <label><input type="checkbox" bind:checked={inviteCanCreate} onchange={() => { if (inviteCanCreate) inviteCanView = true; }} /> Crear turnos</label>
+                  <label><input type="checkbox" bind:checked={inviteCanUpdate} onchange={() => { if (inviteCanUpdate) inviteCanView = true; }} /> Modificar y reprogramar turnos</label>
+                  <label><input type="checkbox" bind:checked={inviteCanCancel} onchange={() => { if (inviteCanCancel) inviteCanView = true; }} /> Cancelar turnos</label>
                 </fieldset>
                 {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
                 <button class="primary-button" type="submit" disabled={inviteBusy || !inviteEmail.trim() || !selectedInviteFamilyId}>{inviteBusy ? 'Enviando…' : 'Enviar invitación'}</button>
@@ -1552,7 +1552,7 @@
                   <h3>Invitaciones y accesos</h3>
                   {#each familyAccessRecords as record (record.record_id)}
                     <article class="family-access-item">
-                      <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.revoked_at ? 'Invitación revocada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
+                      <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.revoked_at ? 'Acceso revocado' : record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
                       <p>{[record.can_view ? 'Ver' : '', record.can_create ? 'Crear' : '', record.can_update ? 'Modificar' : '', record.can_cancel ? 'Cancelar' : ''].filter(Boolean).join(' · ')}</p>
                       {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
                     </article>
@@ -1774,7 +1774,7 @@
         </div>
         <p class="eyebrow">TU SALUD, MEJOR ORGANIZADA</p>
         <h1 class="auth-title">{#if mode === 'login'}<span>Tus turnos, siempre</span><span>en orden.</span>{:else if mode === 'signup'}Creá tu espacio.{:else if mode === 'forgot'}Recuperá el acceso.{:else}Una nueva contraseña.{/if}</h1>
-        <p class="intro">{mode === 'signup' ? 'Un lugar privado para organizar tus consultas y cuidar tu salud.' : mode === 'forgot' ? 'Te vamos a enviar un enlace seguro para recuperar tu cuenta.' : mode === 'update-password' ? 'Elegí una contraseña nueva para seguir usando Calendia.' : 'Tu agenda personal de salud, simple y segura.'}</p>
+        <p class="intro">{pendingFamilyInvitationToken ? 'Recibiste una invitación. Ingresá o creá tu cuenta con el mismo correo al que llegó el mensaje para poder aceptarla.' : mode === 'signup' ? 'Un lugar privado para organizar tus consultas y cuidar tu salud.' : mode === 'forgot' ? 'Te vamos a enviar un enlace seguro para recuperar tu cuenta.' : mode === 'update-password' ? 'Elegí una contraseña nueva para seguir usando Calendia.' : 'Tu agenda personal de salud, simple y segura.'}</p>
       </section>
 
       <section class="auth-card" aria-labelledby="form-title">
