@@ -428,7 +428,7 @@
   let inviteBusy = $state(false);
   let inviteError = $state('');
   let familyAccessRecords = $state<FamilyAccessRecord[]>([]);
-  let pendingFamilyInvitationToken = '';
+  let pendingFamilyInvitationToken = $state('');
   let acceptingFamilyInvitation = false;
   let lastInvitationAttemptUserId = '';
   let appointments = $state<Appointment[]>([]);
@@ -1749,7 +1749,7 @@
 
       {#if showAppointmentForm}
         <div class="modal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showAppointmentForm = false; }}>
-          <section class="appointment-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-modal-title">
+          <div class="appointment-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-modal-title">
             <div class="modal-heading"><div><p class="eyebrow">{editingAppointmentId ? isReschedulingAppointment ? 'REPROGRAMÁ TU AGENDA' : 'ACTUALIZÁ TU AGENDA' : 'NUEVA CONSULTA'}</p><h2 id="appointment-modal-title">{editingAppointmentId ? isReschedulingAppointment ? 'Reprogramar turno' : 'Editar turno' : 'Agendar un turno'}</h2></div><button type="button" aria-label="Cerrar" onclick={() => showAppointmentForm = false}>×</button></div>
             <form class="appointment-form" onsubmit={saveAppointment}>
               <label for="appointment-title">Motivo o especialidad</label>
@@ -1769,7 +1769,7 @@
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
               <div class="modal-actions"><button class="secondary-button" type="button" onclick={() => showAppointmentForm = false}>Volver</button><button class="primary-button" type="submit" disabled={savingAppointment}>{savingAppointment ? 'Guardando…' : isReschedulingAppointment ? 'Confirmar reprogramación' : editingAppointmentId ? 'Guardar cambios' : 'Agendar turno'}</button></div>
             </form>
-          </section>
+          </div>
         </div>
       {/if}
     {:else}
