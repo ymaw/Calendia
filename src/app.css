@@ -712,3 +712,12 @@ dialog button,.modal-panel button { font:inherit; }
   }
   .appointment-time strong { font-size: .74rem; }
 }
+
+
+/* Diálogo de confirmación nativo de Calendia, compatible con ambos temas. */
+.confirmation-modal { width:min(100%,430px); }
+.confirmation-message { margin:0; color:var(--muted); font-size:.9rem; line-height:1.55; overflow-wrap:anywhere; }
+.confirmation-modal .modal-actions { margin-top:20px; }
+.confirmation-modal .danger-button { border-color:#a83f48; background:#a83f48; color:#fff; }
+:root[data-theme="dark"] .confirmation-modal .danger-button { border-color:#b95760; background:#b95760; color:#fff; }
+.confirmation-backdrop { z-index:40; }
