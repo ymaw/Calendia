@@ -767,6 +767,11 @@
           .eq('id', member.id).eq('owner_user_id', ownerUserId);
         if (error) throw error;
         familyMembers = familyMembers.map((item) => item.id === member.id ? { ...item, is_active: false } : item);
+        if (selectedInviteFamilyId === member.id) {
+          selectedInviteFamilyId = familyMembers.find((item) => item.is_active)?.id ?? '';
+          familyAccessRecords = [];
+          if (selectedInviteFamilyId) void loadFamilyAccess(selectedInviteFamilyId);
+        }
         agendaNotice = 'El familiar quedó archivado. Los turnos anteriores conservan su asociación.';
       } else {
         const confirmed = window.confirm(`¿Eliminar definitivamente a ${member.display_name}? Esta acción no se puede deshacer.`);
