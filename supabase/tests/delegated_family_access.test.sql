@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(23);
 
 select ok(
   exists (
@@ -194,9 +194,16 @@ select ok(
 
 select ok(
   has_function_privilege('service_role', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute')
-  and not has_function_privilege('authenticated', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute')
+  and has_function_privilege('authenticated', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute')
   and not has_function_privilege('anon', 'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)', 'execute'),
-  'solo el servidor puede emitir invitaciones'
+  'solo el titular autenticado o el servidor pueden invitar; anon no tiene permiso'
+);
+
+select ok(
+  position('auth.uid() is distinct from p_owner_user_id' in pg_catalog.pg_get_functiondef(
+    'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)'::regprocedure
+  )) > 0,
+  'el RPC verifica que el usuario autenticado sea el titular del familiar invitado'
 );
 
 select ok(
