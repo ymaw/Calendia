@@ -1044,3 +1044,66 @@ dialog button,.modal-panel button { font:inherit; }
   .appointment-time .appointment-time-status { font-size:.63rem; }
   .appointment-labels .state-label { padding:4px 5px; font-size:.54rem; }
 }
+
+
+/* Selectores de hora y calendario: centrados y contenidos en el viewport móvil. */
+.appointment-time-picker {
+  left:50%;
+  width:min(360px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);
+  transform:translateX(-50%);
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:10px;
+  box-sizing:border-box;
+}
+.appointment-time-picker .time-picker-column { min-width:0; }
+.appointment-time-picker .time-picker-column > div { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.appointment-date-picker {
+  left:50%;
+  width:min(340px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);
+  transform:translateX(-50%);
+  box-sizing:border-box;
+}
+@media(max-width:380px) {
+  .appointment-time-picker { width:calc(100vw - 24px); max-width:calc(100vw - 24px); gap:6px; padding:9px; }
+  .appointment-time-picker .time-picker-column > div { gap:3px; }
+  .appointment-time-picker .time-picker-column button { min-height:30px; font-size:.72rem; }
+}
+
+/* Mi Familia: familiares visibles sin abrir administración y detalle contextual. */
+.family-member-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:9px; margin-top:14px; }
+.family-member-card {
+  display:grid; grid-template-columns:42px minmax(0,1fr) 18px; align-items:center; gap:10px;
+  width:100%; min-width:0; padding:11px; border:1px solid var(--border); border-radius:13px;
+  background:var(--surface); color:var(--ink); text-align:left; cursor:pointer; font:inherit;
+}
+.family-member-card:hover,.family-member-card.active { border-color:var(--brand); background:var(--brand-soft); }
+.family-member-avatar {
+  display:grid; place-items:center; width:42px; height:42px; border-radius:50%;
+  background:var(--brand-soft); color:var(--brand-deep); font-size:1.05rem; font-weight:850;
+}
+.family-member-card-copy { display:grid; min-width:0; gap:3px; }
+.family-member-card-copy strong { overflow-wrap:anywhere; font-size:.88rem; }
+.family-member-card-copy small { color:var(--muted); font-size:.7rem; }
+.family-member-chevron { color:var(--brand); font-size:1.35rem; text-align:center; }
+.family-member-detail,.family-management-panel {
+  display:grid; gap:12px; margin-top:14px; padding:14px; border:1px solid var(--border);
+  border-radius:14px; background:var(--surface);
+}
+.family-member-detail-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.family-member-detail-heading h3,.family-management-panel > h3 { margin:0; color:var(--ink); font-size:1rem; }
+.family-member-detail-heading p,.family-member-turn-count,.family-detail-empty { margin:4px 0 0; color:var(--muted); font-size:.76rem; }
+.family-member-detail .family-access-list { margin-top:2px; }
+.family-member-detail .family-access-list h3 { font-size:.86rem; }
+.family-management-panel { background:var(--surface-soft,var(--page)); }
+.family-management-panel > h3 { margin-bottom:2px; }
+.family-management-panel > form:not(.family-invite-form) { display:grid; gap:7px; }
+.family-management-panel > form label { color:var(--ink); font-size:.8rem; font-weight:700; }
+.family-management-panel .family-invite-form { margin-top:2px; }
+.family-member-detail .family-remove-button { justify-self:start; }
+@media(max-width:540px) {
+  .family-member-grid { grid-template-columns:1fr; }
+  .family-member-card { min-height:64px; }
+  .family-member-detail,.family-management-panel { padding:12px; }
+}
