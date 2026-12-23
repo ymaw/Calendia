@@ -639,12 +639,6 @@
     return familyMembers.find((member) => member.id === id)?.display_name ?? '';
   }
 
-  function escapeHtml(value: string) {
-    return value.replace(/[&<>"']/g, (character) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    })[character] ?? character);
-  }
-
   function upcomingShareRows() {
     return upcomingAppointments.map((item) => ({
       date: formatLongDate(dateKey(item.starts_at)),
@@ -1770,14 +1764,14 @@
 
       {#if confirmationRequest}
         <div class="modal-backdrop confirmation-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) settleConfirmation(false); }}>
-          <section class="appointment-modal confirmation-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+          <div class="appointment-modal confirmation-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
             <div class="modal-heading"><div><p class="eyebrow">CONFIRMAR ACCIÓN</p><h2 id="confirmation-title">{confirmationRequest.title}</h2></div></div>
             <p id="confirmation-message" class="confirmation-message">{confirmationRequest.message}</p>
             <div class="modal-actions">
               <button class="secondary-button" type="button" onclick={() => settleConfirmation(false)}>Volver</button>
               <button class:danger-button={confirmationRequest.destructive} class="primary-button" type="button" onclick={() => settleConfirmation(true)}>{confirmationRequest.confirmLabel}</button>
             </div>
-          </section>
+          </div>
         </div>
       {/if}
 
