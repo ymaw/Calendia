@@ -923,8 +923,14 @@
         number: date.getDate(),
         inMonth: date.getMonth() === visibleMonth.getMonth(),
         selected: key === selectedDate,
-        appointmentCount: appointments.filter((item) => dateKey(item.starts_at) === key && item.status === 'scheduled').length,
-        hasAppointments: appointments.some((item) => dateKey(item.starts_at) === key && item.status === 'scheduled')
+        appointmentCount: appointments.filter((item) => dateKey(item.starts_at) === key).length,
+        scheduledCount: appointments.filter((item) => dateKey(item.starts_at) === key && item.status === 'scheduled').length,
+        completedCount: appointments.filter((item) => dateKey(item.starts_at) === key && item.status === 'completed').length,
+        cancelledCount: appointments.filter((item) => dateKey(item.starts_at) === key && item.status === 'cancelled').length,
+        hasAppointments: appointments.some((item) => dateKey(item.starts_at) === key),
+        hasScheduled: appointments.some((item) => dateKey(item.starts_at) === key && item.status === 'scheduled'),
+        hasCompleted: appointments.some((item) => dateKey(item.starts_at) === key && item.status === 'completed'),
+        hasCancelled: appointments.some((item) => dateKey(item.starts_at) === key && item.status === 'cancelled')
       };
     });
   });
@@ -1696,17 +1702,33 @@
                   class:outside={!day.inMonth}
                   class:selected={day.selected}
                   class:has-events={day.hasAppointments}
+                  class:has-scheduled={day.hasScheduled}
+                  class:has-completed={day.hasCompleted}
+                  class:has-cancelled={day.hasCancelled}
+                  class:multiple-events={day.appointmentCount > 1}
                   type="button"
-                  aria-label={`${day.key}${day.appointmentCount ? `, ${day.appointmentCount} turnos` : ', sin turnos'}`}
+                  aria-label={`${day.key}: ${day.appointmentCount ? `${day.appointmentCount} turno(s), ${day.scheduledCount} pendiente(s), ${day.completedCount} asistido(s), ${day.cancelledCount} cancelado(s)` : 'sin turnos'}`}
                   aria-pressed={day.selected}
                   onclick={() => selectCalendarDate(day.key)}
                 >
                   <span>{day.number}</span>
-                  {#if day.hasAppointments}<i aria-hidden="true"></i><small class="calendar-day-count">{day.appointmentCount}</small>{/if}
+                  {#if day.hasAppointments}
+                    <span class="calendar-day-indicators" aria-hidden="true">
+                      {#if day.hasScheduled}<i class="scheduled"></i>{/if}
+                      {#if day.hasCompleted}<i class="completed"></i>{/if}
+                      {#if day.hasCancelled}<i class="cancelled"></i>{/if}
+                    </span>
+                    {#if day.appointmentCount > 1}<small class="calendar-day-count">{day.appointmentCount}</small>{/if}
+                  {/if}
                 </button>
               {/each}
             </div>
-            <div class="calendar-legend"><span></span> Día con turnos programados</div>
+            <div class="calendar-legend" aria-label="Referencias del calendario">
+              <span class="legend-dot scheduled"></span> Pendiente
+              <span class="legend-dot completed"></span> Asistido
+              <span class="legend-dot cancelled"></span> Cancelado
+              <small>El número indica cuántos turnos hay ese día.</small>
+            </div>
           </section>
           {/if}
         </section>
