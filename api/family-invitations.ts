@@ -11,8 +11,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => (
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 
-function invitationEmailHtml(name: string, familyName: string, url: string, expiresAt: string) {
-  const safeName = escapeHtml(name);
+function invitationEmailHtml(familyName: string, url: string, expiresAt: string) {
   const safeFamilyName = escapeHtml(familyName);
   const safeUrl = escapeHtml(url);
   const safeExpiry = escapeHtml(expiresAt);
@@ -22,7 +21,7 @@ function invitationEmailHtml(name: string, familyName: string, url: string, expi
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dce4ef;border-radius:18px;overflow:hidden">
 <tr><td style="padding:28px 28px 12px;text-align:center"><div style="display:inline-block;padding:9px 15px;border-radius:12px;background:#e8f4f7;color:#176b78;font-size:20px;font-weight:700">Calendia</div></td></tr>
 <tr><td style="padding:12px 32px 32px">
-<p style="margin:0 0 8px;color:#64748b;font-size:13px">Hola ${safeName}</p>
+<p style="margin:0 0 8px;color:#64748b;font-size:13px">Hola,</p>
 <h1 style="margin:12px 0 14px;font-size:24px;line-height:1.25;color:#17243a">Tenés una invitación para compartir Calendia</h1>
 <p style="font-size:16px;line-height:1.6;color:#42516a">Te invitaron a colaborar con la organización de los turnos de <strong>${safeFamilyName}</strong>.</p>
 <p style="font-size:15px;line-height:1.6;color:#42516a">Al aceptar, vas a poder acceder únicamente a la información y a las acciones que te hayan autorizado. No tendrás acceso al resto de la agenda.</p>
@@ -45,7 +44,7 @@ export default async function handler(req: any, res: any) {
   const brevoApiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL;
   const senderName = process.env.BREVO_SENDER_NAME || 'Calendia';
-  const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '');
+  const appBaseUrl = (process.env.APP_BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '')).replace(/\/$/, '');
 
   if (!supabaseUrl || !publishableKey || !serviceRoleKey || !brevoApiKey || !senderEmail || !appBaseUrl) {
     return json(res, 503, { error: 'El envío de invitaciones todavía no está configurado en el servidor.' });
@@ -142,13 +141,13 @@ export default async function handler(req: any, res: any) {
         sender: { name: senderName, email: senderEmail },
         to: [{ email }],
         subject: 'Te invitaron a compartir turnos en Calendia',
-        htmlContent: invitationEmailHtml(family.display_name, family.display_name, invitationUrl.toString(), dateLabel),
+        htmlContent: invitationEmailHtml(family.display_name, invitationUrl.toString(), dateLabel),
         tags: ['calendia-family-invitation'],
       }),
     });
     if (!mailResponse.ok) {
       // The invitation remains pending for 24 hours; never expose its token in logs or errors.
-      return json(res, 502, { error: 'No pudimos entregar el correo. La invitación quedó pendiente; esperá a que venza antes de volver a intentarlo.' });
+      return json(res, 502, { error: 'No pudimos entregar el correo. Podés volver a intentarlo; la nueva invitación reemplazará este enlace.' });
     }
 
     return json(res, 200, { ok: true, message: 'Enviamos la invitación. Tiene una validez de 24 horas.' });
