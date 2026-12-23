@@ -180,11 +180,14 @@
     }
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : prefersDark ? 'dark' : 'light');
+    const invitationToken = new URLSearchParams(window.location.search).get('family_invitation') ?? '';
+    if (/^[0-9a-f]{64}$/i.test(invitationToken)) pendingFamilyInvitationToken = invitationToken.toLowerCase();
     if (!supabase) return;
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (error || !data.session) return;
       session = data.session;
+      if (pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (isSessionExpired(keepSessionSignedIn, readLastActivity())) {
         void expireIdleSession();
       } else if (!keepSessionSignedIn && !hasStoredLastActivity()) {
@@ -194,6 +197,7 @@
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
+      if (nextSession && pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
@@ -272,7 +276,7 @@
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: pendingFamilyInvitationToken ? window.location.href : window.location.origin },
         });
         if (error) {
           notify(signupErrorMessage(error), 'error');
@@ -401,6 +405,32 @@
   let newFamilyName = $state('');
   let familyBusy = $state(false);
   let familyError = $state('');
+  type FamilyAccessRecord = {
+    record_kind: 'invitation' | 'grant';
+    record_id: string;
+    invited_email: string | null;
+    member_user_id: string | null;
+    can_view: boolean;
+    can_create: boolean;
+    can_update: boolean;
+    can_cancel: boolean;
+    created_at: string;
+    expires_at: string | null;
+    accepted_at: string | null;
+    revoked_at: string | null;
+  };
+  let inviteEmail = $state('');
+  let selectedInviteFamilyId = $state('');
+  let inviteCanView = $state(true);
+  let inviteCanCreate = $state(false);
+  let inviteCanUpdate = $state(false);
+  let inviteCanCancel = $state(false);
+  let inviteBusy = $state(false);
+  let inviteError = $state('');
+  let familyAccessRecords = $state<FamilyAccessRecord[]>([]);
+  let pendingFamilyInvitationToken = '';
+  let acceptingFamilyInvitation = false;
+  let lastInvitationAttemptUserId = '';
   let appointments = $state<Appointment[]>([]);
   let appointmentsOwnerId: string | null = null;
   let appointmentLoadSequence = 0;
@@ -438,7 +468,115 @@
       .select('id,display_name,relationship_label,is_active')
       .eq('owner_user_id', ownerUserId).order('display_name', { ascending: true });
     if (error) throw error;
-    if (session?.user.id === ownerUserId) familyMembers = (data ?? []) as FamilyMember[];
+    if (session?.user.id === ownerUserId) {
+      familyMembers = (data ?? []) as FamilyMember[];
+      if (!familyMembers.some((member) => member.id === selectedInviteFamilyId && member.is_active)) {
+        selectedInviteFamilyId = familyMembers.find((member) => member.is_active)?.id ?? '';
+        familyAccessRecords = [];
+        if (selectedInviteFamilyId) void loadFamilyAccess(selectedInviteFamilyId);
+      }
+    }
+  }
+
+  async function loadFamilyAccess(familyMemberId: string) {
+    const ownerUserId = session?.user.id;
+    if (!supabase || !ownerUserId || !familyMemberId) {
+      familyAccessRecords = [];
+      return;
+    }
+    inviteError = '';
+    const { data, error } = await supabase.rpc('list_family_access', {
+      p_owner_user_id: ownerUserId,
+      p_family_member_id: familyMemberId,
+    });
+    if (error) {
+      inviteError = 'No pudimos cargar los accesos de este familiar.';
+      familyAccessRecords = [];
+      return;
+    }
+    familyAccessRecords = (data ?? []) as FamilyAccessRecord[];
+  }
+
+  async function sendFamilyInvitation(event: SubmitEvent) {
+    event.preventDefault();
+    if (!session || inviteBusy || !selectedInviteFamilyId) return;
+    inviteBusy = true;
+    inviteError = '';
+    try {
+      const response = await fetch('/api/family-invitations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          family_member_id: selectedInviteFamilyId,
+          email: inviteEmail.trim(),
+          can_view: inviteCanView,
+          can_create: inviteCanCreate,
+          can_update: inviteCanUpdate,
+          can_cancel: inviteCanCancel,
+        }),
+      });
+      const result = await response.json() as { error?: string; message?: string };
+      if (!response.ok) throw new Error(result.error || 'No pudimos enviar la invitación.');
+      agendaNotice = result.message || 'Enviamos la invitación por correo.';
+      inviteEmail = '';
+      await loadFamilyAccess(selectedInviteFamilyId);
+    } catch (error) {
+      inviteError = error instanceof Error ? error.message : 'No pudimos enviar la invitación. Intentá nuevamente.';
+    } finally {
+      inviteBusy = false;
+    }
+  }
+
+  async function revokeFamilyAccess(record: FamilyAccessRecord) {
+    if (!supabase || !session || inviteBusy) return;
+    const description = record.record_kind === 'invitation'
+      ? `la invitación para ${record.invited_email ?? 'este correo'}`
+      : 'el acceso de esta cuenta';
+    if (!window.confirm(`¿Querés revocar ${description}? La persona perderá el acceso en su próxima solicitud.`)) return;
+    inviteBusy = true;
+    inviteError = '';
+    try {
+      const rpc = record.record_kind === 'invitation' ? 'revoke_family_invitation' : 'revoke_family_access';
+      const parameter = record.record_kind === 'invitation' ? 'p_invitation_id' : 'p_grant_id';
+      const { data, error } = await supabase.rpc(rpc, { [parameter]: record.record_id });
+      if (error || data !== true) throw error ?? new Error('No se pudo revocar el acceso.');
+      await loadFamilyAccess(selectedInviteFamilyId);
+      agendaNotice = 'El acceso quedó revocado.';
+    } catch {
+      inviteError = 'No pudimos revocar el acceso. Intentá nuevamente.';
+    } finally {
+      inviteBusy = false;
+    }
+  }
+
+  async function acceptPendingFamilyInvitation() {
+    if (!supabase || !session || !pendingFamilyInvitationToken || acceptingFamilyInvitation
+      || lastInvitationAttemptUserId === session.user.id) return;
+    lastInvitationAttemptUserId = session.user.id;
+    acceptingFamilyInvitation = true;
+    try {
+      const tokenBytes = new Uint8Array(pendingFamilyInvitationToken.match(/.{2}/g)!.map((part) => Number.parseInt(part, 16)));
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', tokenBytes));
+      const tokenHash = `\\x${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+      const { data, error } = await supabase.rpc('accept_family_invitation', { p_token_hash: tokenHash });
+      if (error || data !== true) {
+        notify('No pudimos aceptar la invitación. Verificá que hayas iniciado sesión con el correo destinatario y que el enlace siga vigente.', 'error');
+        return;
+      }
+      pendingFamilyInvitationToken = '';
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('family_invitation');
+      window.history.replaceState({}, '', cleanUrl.toString());
+      notify('Aceptaste la invitación. Ya podés acceder a los turnos que te compartieron.', 'success');
+      await loadAppointments();
+    } catch {
+      notify('No pudimos validar la invitación. Revisá tu conexión e intentá nuevamente.', 'error');
+    } finally {
+      acceptingFamilyInvitation = false;
+    }
   }
 
   function historyFieldLabel(field: AppointmentStateHistory['field']) {
@@ -601,6 +739,7 @@
         .select('id,display_name,relationship_label,is_active').single();
       if (error) throw error;
       familyMembers = [...familyMembers, data as FamilyMember].sort((a, b) => a.display_name.localeCompare(b.display_name, 'es'));
+      selectedInviteFamilyId = (data as FamilyMember).id;
       newFamilyName = '';
       agendaNotice = 'Agregamos a tu familiar. Ya podés asociarlo a un turno.';
     } catch { familyError = 'No pudimos agregar a este familiar. Revisá el nombre e intentá nuevamente.'; }
@@ -636,6 +775,11 @@
           .eq('id', member.id).eq('owner_user_id', ownerUserId);
         if (error) throw error;
         familyMembers = familyMembers.filter((item) => item.id !== member.id);
+        if (selectedInviteFamilyId === member.id) {
+          selectedInviteFamilyId = familyMembers.find((item) => item.is_active)?.id ?? '';
+          familyAccessRecords = [];
+          if (selectedInviteFamilyId) void loadFamilyAccess(selectedInviteFamilyId);
+        }
         agendaNotice = 'El familiar se eliminó correctamente.';
       }
       if (formFamilyMemberId === member.id) formFamilyMemberId = '';
@@ -1382,6 +1526,39 @@
             {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
             {#if familyMembers.length === 0}<p class="empty-agenda">Todavía no agregaste familiares.</p>{:else}
               <ul>{#each familyMembers as member (member.id)}<li><strong>{member.display_name}</strong><span class="family-member-status">{member.is_active ? 'Activo' : 'Archivado'}</span><button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(member)}>Eliminar</button></li>{/each}</ul>
+            {/if}
+            {#if familyMembers.some((member) => member.is_active)}
+              <form class="family-invite-form" onsubmit={sendFamilyInvitation}>
+                <h3>Compartir acceso con un familiar</h3>
+                <p>La persona invitada necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
+                <label for="invite-family-member">Persona cuyos turnos vas a compartir</label>
+                <select id="invite-family-member" bind:value={selectedInviteFamilyId} onchange={() => void loadFamilyAccess(selectedInviteFamilyId)}>
+                  {#each familyMembers.filter((member) => member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
+                </select>
+                <label for="invite-family-email">Correo electrónico de la persona invitada</label>
+                <input id="invite-family-email" type="email" bind:value={inviteEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
+                <fieldset class="family-permissions">
+                  <legend>Permisos que vas a conceder</legend>
+                  <label><input type="checkbox" bind:checked={inviteCanView} disabled={inviteCanCreate || inviteCanUpdate || inviteCanCancel} /> Ver turnos e historial</label>
+                  <label><input type="checkbox" bind:checked={inviteCanCreate} /> Crear turnos</label>
+                  <label><input type="checkbox" bind:checked={inviteCanUpdate} /> Modificar y reprogramar turnos</label>
+                  <label><input type="checkbox" bind:checked={inviteCanCancel} /> Cancelar turnos</label>
+                </fieldset>
+                {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
+                <button class="primary-button" type="submit" disabled={inviteBusy || !inviteEmail.trim() || !selectedInviteFamilyId}>{inviteBusy ? 'Enviando…' : 'Enviar invitación'}</button>
+              </form>
+              {#if familyAccessRecords.length > 0}
+                <div class="family-access-list">
+                  <h3>Invitaciones y accesos</h3>
+                  {#each familyAccessRecords as record (record.record_id)}
+                    <article class="family-access-item">
+                      <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.revoked_at ? 'Invitación revocada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
+                      <p>{[record.can_view ? 'Ver' : '', record.can_create ? 'Crear' : '', record.can_update ? 'Modificar' : '', record.can_cancel ? 'Cancelar' : ''].filter(Boolean).join(' · ')}</p>
+                      {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
+                    </article>
+                  {/each}
+                </div>
+              {/if}
             {/if}
           {/if}
         </section>
