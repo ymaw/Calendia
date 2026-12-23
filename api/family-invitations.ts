@@ -38,13 +38,16 @@ export default async function handler(req: any, res: any) {
     return json(res, 405, { error: 'Método no permitido.' });
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
-  const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const brevoApiKey = process.env.BREVO_API_KEY;
-  const senderEmail = process.env.BREVO_SENDER_EMAIL;
-  const senderName = process.env.BREVO_SENDER_NAME || 'Calendia';
-  const appBaseUrl = (process.env.APP_BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '')).replace(/\/$/, '');
+  const env = (globalThis as typeof globalThis & {
+    process?: { env?: Record<string, string | undefined> };
+  }).process?.env ?? {};
+  const supabaseUrl = env.SUPABASE_URL?.replace(/\/$/, '');
+  const publishableKey = env.SUPABASE_PUBLISHABLE_KEY;
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const brevoApiKey = env.BREVO_API_KEY;
+  const senderEmail = env.BREVO_SENDER_EMAIL;
+  const senderName = env.BREVO_SENDER_NAME || 'Calendia';
+  const appBaseUrl = (env.APP_BASE_URL || (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : '')).replace(/\/$/, '');
 
   if (!supabaseUrl || !publishableKey || !serviceRoleKey || !brevoApiKey || !senderEmail || !appBaseUrl) {
     return json(res, 503, { error: 'El envío de invitaciones todavía no está configurado en el servidor.' });
