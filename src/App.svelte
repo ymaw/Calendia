@@ -702,36 +702,6 @@
     }
   }
 
-  function printUpcomingAppointments() {
-    if (!upcomingAppointments.length) return;
-    const rows = upcomingShareRows();
-    const popup = window.open('', '_blank');
-    if (!popup) {
-      agendaError = 'El navegador bloqueó la ventana de impresión. Permití ventanas emergentes para Calendia e intentá nuevamente.';
-      return;
-    }
-    const content = rows.map((row) => `
-      <article class="appointment">
-        <h2>${escapeHtml(row.title)}</h2>
-        <p><strong>${escapeHtml(row.date)}</strong> · ${escapeHtml(row.time)}</p>
-        ${row.category ? `<p>Especialidad: ${escapeHtml(row.category)}</p>` : ''}
-        ${row.location ? `<p>Ubicación: ${escapeHtml(row.location)}</p>` : ''}
-        ${row.person !== 'Titular' ? `<p>Para: ${escapeHtml(row.person)}</p>` : ''}
-      </article>`).join('');
-    popup.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Próximos turnos médicos - Calendia</title>
-      <style>
-        body{font-family:Arial,sans-serif;color:#17324d;margin:32px;line-height:1.45}
-        header{border-bottom:2px solid #1976c9;padding-bottom:14px;margin-bottom:22px}
-        h1{font-size:24px;margin:0 0 5px}header p{margin:0;color:#52677f}
-        .appointment{break-inside:avoid;border:1px solid #cbd5e1;border-radius:9px;padding:13px 16px;margin:0 0 12px}
-        .appointment h2{font-size:17px;margin:0 0 6px}.appointment p{font-size:12px;margin:3px 0}
-        footer{margin-top:22px;color:#64748b;font-size:10px}
-        @page{size:A4;margin:16mm}
-      </style></head><body><header><h1>Próximos turnos médicos</h1><p>Calendia · ${escapeHtml(new Intl.DateTimeFormat('es-AR',{dateStyle:'long'}).format(new Date()))}</p></header>
-      ${content}<footer>Listado generado desde Calendia.</footer><script>window.addEventListener('load',()=>window.print());<\/script></body></html>`);
-    popup.document.close();
-  }
-
   async function addFamilyMember(event: SubmitEvent) {
     event.preventDefault();
     const ownerUserId = session?.user.id;
@@ -1662,7 +1632,7 @@
                     <div class="appointment-labels">
                     <div class="appointment-label-control">
                       <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
-                        {item.transport_status === 'requested' ? 'Traslado solicitado' : item.transport_status === 'approved' ? 'Traslado aprobado' : 'Sin traslado'}
+                        {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
                       {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
