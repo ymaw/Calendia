@@ -879,6 +879,7 @@
   }
 
   function setAppointmentDate(value: string) {
+    showTimePicker = false;
     formDate = value;
     formDateManual = displayDateInput(value);
     const parsed = new Date(`${value}T12:00:00`);
