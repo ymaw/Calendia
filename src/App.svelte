@@ -1130,6 +1130,10 @@
   async function saveAppointment(event: SubmitEvent) {
     event.preventDefault();
     if (!supabase || !session || busy || savingAppointment) return;
+    if (formDateManual !== displayDateInput(formDate)) {
+      agendaError = 'Ingresá una fecha válida en formato DD/MM/AAAA o elegila en el calendario.';
+      return;
+    }
     const localStart = new Date(`${formDate}T${formTime}:00`);
     if (!formTitle.trim() || Number.isNaN(localStart.getTime()) || localStart.getTime() < Date.now() - 60_000) {
       agendaError = 'Completá el motivo y elegí una fecha y hora válida, posterior al momento actual.';
