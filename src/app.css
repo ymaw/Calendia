@@ -1108,3 +1108,23 @@ dialog button,.modal-panel button { font:inherit; }
   .family-member-card { min-height:64px; }
   .family-member-detail,.family-management-panel { padding:12px; }
 }
+
+/* Jerarquía tipográfica reforzada: la hora debe dominar claramente a a.m./p.m. */
+.appointment-time > strong > .appointment-time-clock {
+  font-size:3.6rem !important;
+  font-weight:950;
+  line-height:.94;
+}
+.appointment-time > strong > .appointment-time-period {
+  font-size:1.25rem !important;
+  font-weight:850;
+  line-height:1;
+}
+@media(max-width:540px) {
+  .appointment-time > strong > .appointment-time-clock { font-size:2.8rem !important; }
+  .appointment-time > strong > .appointment-time-period { font-size:1.05rem !important; }
+}
+@media(max-width:360px) {
+  .appointment-time > strong > .appointment-time-clock { font-size:2.45rem !important; }
+  .appointment-time > strong > .appointment-time-period { font-size:.98rem !important; }
+}
