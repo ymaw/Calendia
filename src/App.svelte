@@ -425,6 +425,7 @@
   type FamilyMember = { id: string; display_name: string; relationship_label: string | null; is_active: boolean };
   let familyMembers = $state<FamilyMember[]>([]);
   let showFamilyManager = $state(false);
+  let selectedFamilyMemberId = $state('');
   let newFamilyName = $state('');
   let familyBusy = $state(false);
   let familyError = $state('');
@@ -1599,49 +1600,74 @@
         </section>
 
         <section class="family-section" id="family-section">
-          <div class="section-title-row"><div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div><button class="secondary-button" type="button" onclick={() => { showFamilyManager = !showFamilyManager; familyError = ''; }}>{showFamilyManager ? 'Cerrar' : 'Administrar'}</button></div>
-          {#if showFamilyManager}
-            <form onsubmit={addFamilyMember}>
-              <label for="family-name">Nombre del familiar</label>
-              <div class="family-add-row"><input id="family-name" bind:value={newFamilyName} maxlength="100" placeholder="Ej. María" required /><button class="primary-button" type="submit" disabled={familyBusy || !newFamilyName.trim()}>{familyBusy ? 'Guardando…' : 'Agregar'}</button></div>
-            </form>
-            {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
-            {#if familyMembers.length === 0}<p class="empty-agenda">Todavía no agregaste familiares.</p>{:else}
-              <ul>{#each familyMembers as member (member.id)}<li><strong>{member.display_name}</strong><span class="family-member-status">{member.is_active ? 'Activo' : 'Archivado'}</span><button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(member)}>Eliminar</button></li>{/each}</ul>
-            {/if}
-            {#if familyMembers.some((member) => member.is_active)}
-              <form class="family-invite-form" onsubmit={sendFamilyInvitation}>
-                <h3>Compartir acceso con un familiar</h3>
-                <p>La persona invitada necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
-                <label for="invite-family-member">Persona cuyos turnos vas a compartir</label>
-                <select id="invite-family-member" bind:value={selectedInviteFamilyId} onchange={() => void loadFamilyAccess(selectedInviteFamilyId)}>
-                  {#each familyMembers.filter((member) => member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
-                </select>
-                <label for="invite-family-email">Correo electrónico de la persona invitada</label>
-                <input id="invite-family-email" type="email" bind:value={inviteEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
-                <fieldset class="family-permissions">
-                  <legend>Permisos que vas a conceder</legend>
-                  <label><input type="checkbox" bind:checked={inviteCanView} disabled={inviteCanCreate || inviteCanUpdate || inviteCanCancel} /> Ver turnos e historial</label>
-                  <label><input type="checkbox" bind:checked={inviteCanCreate} onchange={() => { if (inviteCanCreate) inviteCanView = true; }} /> Crear turnos</label>
-                  <label><input type="checkbox" bind:checked={inviteCanUpdate} onchange={() => { if (inviteCanUpdate) inviteCanView = true; }} /> Modificar y reprogramar turnos</label>
-                  <label><input type="checkbox" bind:checked={inviteCanCancel} onchange={() => { if (inviteCanCancel) inviteCanView = true; }} /> Cancelar turnos</label>
-                </fieldset>
-                {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
-                <button class="primary-button" type="submit" disabled={inviteBusy || !inviteEmail.trim() || !selectedInviteFamilyId}>{inviteBusy ? 'Enviando…' : 'Enviar invitación'}</button>
-              </form>
-              {#if familyAccessRecords.length > 0}
+          <div class="section-title-row"><div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div><button class="secondary-button" type="button" onclick={() => { showFamilyManager = !showFamilyManager; familyError = ''; }}>{showFamilyManager ? 'Cerrar administración' : 'Administrar'}</button></div>
+          {#if familyMembers.length === 0}
+            <p class="empty-agenda">Todavía no agregaste familiares. Usá «Administrar» para agregar el primero.</p>
+          {:else}
+            <div class="family-member-grid">
+              {#each familyMembers as member (member.id)}
+                <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); }}>
+                  <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
+                  <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}</small></span>
+                  <span class="family-member-chevron" aria-hidden="true">›</span>
+                </button>
+              {/each}
+            </div>
+            {#if familyMembers.some((member) => member.id === selectedFamilyMemberId)}
+              {@const selectedFamilyMember = familyMembers.find((member) => member.id === selectedFamilyMemberId)!}
+              <div class="family-member-detail">
+                <div class="family-member-detail-heading"><div><h3>{selectedFamilyMember.display_name}</h3><p>{selectedFamilyMember.relationship_label || 'Familiar'} · {selectedFamilyMember.is_active ? 'Activo' : 'Archivado'}</p></div><span class="family-member-status">{selectedFamilyMember.is_active ? 'Activo' : 'Archivado'}</span></div>
+                <p class="family-member-turn-count">{appointments.filter((appointment) => appointment.family_member_id === selectedFamilyMember.id).length} turnos asociados</p>
                 <div class="family-access-list">
-                  <h3>Invitaciones y accesos</h3>
-                  {#each familyAccessRecords as record (record.record_id)}
-                    <article class="family-access-item">
-                      <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.revoked_at ? 'Acceso revocado' : record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
-                      <p>{[record.can_view ? 'Ver' : '', record.can_create ? 'Crear' : '', record.can_update ? 'Modificar' : '', record.can_cancel ? 'Cancelar' : ''].filter(Boolean).join(' · ')}</p>
-                      {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
-                    </article>
-                  {/each}
+                  <h3>Permisos y accesos</h3>
+                  {#if familyAccessRecords.length === 0}
+                    <p class="family-detail-empty">Todavía no hay invitaciones ni accesos para este familiar.</p>
+                  {:else}
+                    {#each familyAccessRecords as record (record.record_id)}
+                      <article class="family-access-item">
+                        <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.revoked_at ? 'Acceso revocado' : record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
+                        <p>{[record.can_view ? 'Ver turnos e historial' : '', record.can_create ? 'Crear turnos' : '', record.can_update ? 'Modificar y reprogramar' : '', record.can_cancel ? 'Cancelar turnos' : ''].filter(Boolean).join(' · ') || 'Sin permisos asignados'}</p>
+                        {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
+                      </article>
+                    {/each}
+                  {/if}
                 </div>
-              {/if}
+                {#if showFamilyManager}
+                  <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(selectedFamilyMember)}>Eliminar familiar</button>
+                {/if}
+              </div>
             {/if}
+          {/if}
+          {#if showFamilyManager}
+            <div class="family-management-panel">
+              <h3>Administrar familiares</h3>
+              <form onsubmit={addFamilyMember}>
+                <label for="family-name">Nombre del familiar</label>
+                <div class="family-add-row"><input id="family-name" bind:value={newFamilyName} maxlength="100" placeholder="Ej. María" required /><button class="primary-button" type="submit" disabled={familyBusy || !newFamilyName.trim()}>{familyBusy ? 'Guardando…' : 'Agregar'}</button></div>
+              </form>
+              {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
+              {#if familyMembers.some((member) => member.is_active)}
+                <form class="family-invite-form" onsubmit={sendFamilyInvitation}>
+                  <h3>Compartir acceso con un familiar</h3>
+                  <p>La persona invitada necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
+                  <label for="invite-family-member">Persona cuyos turnos vas a compartir</label>
+                  <select id="invite-family-member" bind:value={selectedInviteFamilyId} onchange={() => { selectedFamilyMemberId = selectedInviteFamilyId; void loadFamilyAccess(selectedInviteFamilyId); }}>
+                    {#each familyMembers.filter((member) => member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
+                  </select>
+                  <label for="invite-family-email">Correo electrónico de la persona invitada</label>
+                  <input id="invite-family-email" type="email" bind:value={inviteEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
+                  <fieldset class="family-permissions">
+                    <legend>Permisos que vas a conceder</legend>
+                    <label><input type="checkbox" bind:checked={inviteCanView} disabled={inviteCanCreate || inviteCanUpdate || inviteCanCancel} /> Ver turnos e historial</label>
+                    <label><input type="checkbox" bind:checked={inviteCanCreate} onchange={() => { if (inviteCanCreate) inviteCanView = true; }} /> Crear turnos</label>
+                    <label><input type="checkbox" bind:checked={inviteCanUpdate} onchange={() => { if (inviteCanUpdate) inviteCanView = true; }} /> Modificar y reprogramar turnos</label>
+                    <label><input type="checkbox" bind:checked={inviteCanCancel} onchange={() => { if (inviteCanCancel) inviteCanView = true; }} /> Cancelar turnos</label>
+                  </fieldset>
+                  {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
+                  <button class="primary-button" type="submit" disabled={inviteBusy || !inviteEmail.trim() || !selectedInviteFamilyId}>{inviteBusy ? 'Enviando…' : 'Enviar invitación'}</button>
+                </form>
+              {/if}
+            </div>
           {/if}
         </section>
 
@@ -1870,8 +1896,8 @@
               <label for="appointment-category">Categoría <span>(opcional)</span></label>
               <input id="appointment-category" bind:value={formCategory} maxlength="80" placeholder="Ej. Control, estudio, consulta" />
               <div class="form-two-columns">
-                <div class="appointment-date-field"><label for="appointment-date">Fecha</label><div class="appointment-date-input-row"><input id="appointment-date" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/AAAA" value={formDateManual} oninput={(event) => handleManualAppointmentDate(event.currentTarget.value)} required /><button type="button" class="date-picker-trigger" aria-label="Abrir calendario de fecha" aria-expanded={showAppointmentDatePicker} onclick={() => showAppointmentDatePicker = !showAppointmentDatePicker}>▦</button></div>{#if showAppointmentDatePicker}<div class="appointment-date-picker"><div class="appointment-date-picker-heading"><button type="button" aria-label="Mes anterior" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() - 1, 1)}>‹</button><strong>{appointmentDatePickerTitle}</strong><button type="button" aria-label="Mes siguiente" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() + 1, 1)}>›</button></div><div class="appointment-date-picker-grid appointment-date-picker-weekdays">{#each ['Lu','Ma','Mi','Ju','Vi','Sá','Do'] as weekday}<span>{weekday}</span>{/each}</div><div class="appointment-date-picker-grid">{#each appointmentDatePickerDays as day (day.key)}<button type="button" class:outside={!day.inMonth} class:selected={day.selected} onclick={() => setAppointmentDate(day.key)}>{day.number}</button>{/each}</div></div>{/if}</div>
-                <div class="appointment-time-field"><label for="appointment-time">Hora</label><div class="appointment-time-input-row"><input id="appointment-time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" bind:value={formTime} maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required /><button type="button" class="time-picker-trigger" aria-label="Abrir selector de hora" aria-expanded={showTimePicker} onclick={() => showTimePicker = !showTimePicker}>◷</button></div>{#if showTimePicker}<div class="appointment-time-picker" role="group" aria-label="Seleccionar hora"><div class="time-picker-column"><strong>Hora</strong><div>{#each timePickerHours as hour}<button type="button" class:selected={formTime.split(':')[0] === hour} aria-pressed={formTime.split(':')[0] === hour} onclick={() => setFormTimePart('hour', hour)}>{hour}</button>{/each}</div></div><span class="time-picker-separator">:</span><div class="time-picker-column"><strong>Minutos</strong><div>{#each timePickerMinutes as minute}<button type="button" class:selected={formTime.split(':')[1] === minute} aria-pressed={formTime.split(':')[1] === minute} onclick={() => setFormTimePart('minute', minute)}>{minute}</button>{/each}</div></div></div>{/if}</div>
+                <div class="appointment-date-field"><label for="appointment-date">Fecha</label><div class="appointment-date-input-row"><input id="appointment-date" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/AAAA" value={formDateManual} oninput={(event) => handleManualAppointmentDate(event.currentTarget.value)} required /><button type="button" class="date-picker-trigger" aria-label="Abrir calendario de fecha" aria-expanded={showAppointmentDatePicker} onclick={() => { showTimePicker = false; showAppointmentDatePicker = !showAppointmentDatePicker; }}>▦</button></div>{#if showAppointmentDatePicker}<div class="appointment-date-picker"><div class="appointment-date-picker-heading"><button type="button" aria-label="Mes anterior" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() - 1, 1)}>‹</button><strong>{appointmentDatePickerTitle}</strong><button type="button" aria-label="Mes siguiente" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() + 1, 1)}>›</button></div><div class="appointment-date-picker-grid appointment-date-picker-weekdays">{#each ['Lu','Ma','Mi','Ju','Vi','Sá','Do'] as weekday}<span>{weekday}</span>{/each}</div><div class="appointment-date-picker-grid">{#each appointmentDatePickerDays as day (day.key)}<button type="button" class:outside={!day.inMonth} class:selected={day.selected} onclick={() => setAppointmentDate(day.key)}>{day.number}</button>{/each}</div></div>{/if}</div>
+                <div class="appointment-time-field"><label for="appointment-time">Hora</label><div class="appointment-time-input-row"><input id="appointment-time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" bind:value={formTime} maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required /><button type="button" class="time-picker-trigger" aria-label="Abrir selector de hora" aria-expanded={showTimePicker} onclick={() => { showAppointmentDatePicker = false; showTimePicker = !showTimePicker; }}>◷</button></div>{#if showTimePicker}<div class="appointment-time-picker" role="group" aria-label="Seleccionar hora"><div class="time-picker-column"><strong>Hora</strong><div>{#each timePickerHours as hour}<button type="button" class:selected={formTime.split(':')[0] === hour} aria-pressed={formTime.split(':')[0] === hour} onclick={() => setFormTimePart('hour', hour)}>{hour}</button>{/each}</div></div><span class="time-picker-separator">:</span><div class="time-picker-column"><strong>Minutos</strong><div>{#each timePickerMinutes as minute}<button type="button" class:selected={formTime.split(':')[1] === minute} aria-pressed={formTime.split(':')[1] === minute} onclick={() => setFormTimePart('minute', minute)}>{minute}</button>{/each}</div></div></div>{/if}</div>
               </div>
               <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
               <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
