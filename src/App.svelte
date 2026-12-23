@@ -470,6 +470,9 @@
   let formDate = $state(toDateInput(new Date()));
   let formDateManual = $state('');
   let showAppointmentDatePicker = $state(false);
+  let showTimePicker = $state(false);
+  const timePickerHours = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'));
+  const timePickerMinutes = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'));
   let appointmentDatePickerMonth = $state(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   let formTime = $state('09:00');
   let formLocation = $state('');
@@ -868,6 +871,12 @@
     const [year, month, day] = value.split('-');
     return `${day}/${month}/${year}`;
   }
+  function setFormTimePart(part: 'hour' | 'minute', value: string) {
+    const [currentHour = '09', currentMinute = '00'] = formTime.split(':');
+    formTime = part === 'hour' ? `${value}:${currentMinute}` : `${currentHour}:${value}`;
+    if (part === 'minute') showTimePicker = false;
+  }
+
   function setAppointmentDate(value: string) {
     formDate = value;
     formDateManual = displayDateInput(value);
@@ -1834,7 +1843,7 @@
               <input id="appointment-category" bind:value={formCategory} maxlength="80" placeholder="Ej. Control, estudio, consulta" />
               <div class="form-two-columns">
                 <div class="appointment-date-field"><label for="appointment-date">Fecha</label><div class="appointment-date-input-row"><input id="appointment-date" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/AAAA" value={formDateManual} oninput={(event) => handleManualAppointmentDate(event.currentTarget.value)} required /><button type="button" class="date-picker-trigger" aria-label="Abrir calendario de fecha" aria-expanded={showAppointmentDatePicker} onclick={() => showAppointmentDatePicker = !showAppointmentDatePicker}>▦</button></div>{#if showAppointmentDatePicker}<div class="appointment-date-picker"><div class="appointment-date-picker-heading"><button type="button" aria-label="Mes anterior" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() - 1, 1)}>‹</button><strong>{appointmentDatePickerTitle}</strong><button type="button" aria-label="Mes siguiente" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() + 1, 1)}>›</button></div><div class="appointment-date-picker-grid appointment-date-picker-weekdays">{#each ['Lu','Ma','Mi','Ju','Vi','Sá','Do'] as weekday}<span>{weekday}</span>{/each}</div><div class="appointment-date-picker-grid">{#each appointmentDatePickerDays as day (day.key)}<button type="button" class:outside={!day.inMonth} class:selected={day.selected} onclick={() => setAppointmentDate(day.key)}>{day.number}</button>{/each}</div></div>{/if}</div>
-                <div><label for="appointment-time">Hora</label><input id="appointment-time" type="time" bind:value={formTime} required /></div>
+                <div class="appointment-time-field"><label for="appointment-time">Hora</label><div class="appointment-time-input-row"><input id="appointment-time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" bind:value={formTime} maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required /><button type="button" class="time-picker-trigger" aria-label="Abrir selector de hora" aria-expanded={showTimePicker} onclick={() => showTimePicker = !showTimePicker}>◷</button></div>{#if showTimePicker}<div class="appointment-time-picker" role="group" aria-label="Seleccionar hora"><div class="time-picker-column"><strong>Hora</strong><div>{#each timePickerHours as hour}<button type="button" class:selected={formTime.split(':')[0] === hour} aria-pressed={formTime.split(':')[0] === hour} onclick={() => setFormTimePart('hour', hour)}>{hour}</button>{/each}</div></div><span class="time-picker-separator">:</span><div class="time-picker-column"><strong>Minutos</strong><div>{#each timePickerMinutes as minute}<button type="button" class:selected={formTime.split(':')[1] === minute} aria-pressed={formTime.split(':')[1] === minute} onclick={() => setFormTimePart('minute', minute)}>{minute}</button>{/each}</div></div></div>{/if}</div>
               </div>
               <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
               <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
