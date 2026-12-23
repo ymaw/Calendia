@@ -521,3 +521,99 @@ input:disabled{opacity:.65}
 @media print {
   .upcoming-export-actions { display: none !important; }
 }
+
+
+/* Invitaciones familiares: permisos visibles y controles compactos. */
+.family-invite-form {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  background: var(--surface-soft, var(--surface));
+}
+.family-invite-form h3,
+.family-access-list h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+.family-invite-form > p {
+  margin: -0.25rem 0 0.2rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.family-invite-form > input,
+.family-invite-form > select {
+  width: 100%;
+  min-width: 0;
+}
+.family-permissions {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.2rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+}
+.family-permissions legend {
+  padding: 0 0.3rem;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.family-permissions label {
+  display: flex !important;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 !important;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.family-permissions input[type="checkbox"] {
+  appearance: auto;
+  width: 17px;
+  height: 17px;
+  min-width: 17px;
+  min-height: 17px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.family-invite-form > .primary-button {
+  width: fit-content;
+  min-height: 42px;
+  margin: 0;
+  padding: 9px 16px;
+}
+.family-access-list {
+  display: grid;
+  gap: 0.6rem;
+}
+.family-access-item {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+.family-access-item > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 0.7rem;
+}
+.family-access-item strong { font-size: 0.82rem; overflow-wrap: anywhere; }
+.family-access-item small,
+.family-access-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.family-access-item .text-button {
+  justify-self: start;
+  color: #B65C5C;
+  font-size: 0.76rem;
+}
