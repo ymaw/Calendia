@@ -238,6 +238,15 @@ begin
     raise exception 'invalid family invitation request' using errcode = '22023';
   end if;
 
+  if (
+    select count(*)
+      from private.family_access_invitations i
+     where i.owner_user_id = p_owner_user_id
+       and i.created_at > pg_catalog.now() - interval '1 hour'
+  ) >= 10 then
+    raise exception 'family invitation rate limit exceeded' using errcode = 'P0001';
+  end if;
+
   if not exists (
     select 1 from public.family_members fm
      where fm.owner_user_id = p_owner_user_id
