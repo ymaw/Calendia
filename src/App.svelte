@@ -496,7 +496,7 @@
     if (!supabase) return;
     const { data, error } = await supabase.from('family_members')
       .select('id,display_name,relationship_label,is_active')
-      .eq('owner_user_id', ownerUserId).order('display_name', { ascending: true });
+      .eq('owner_user_id', ownerUserId).eq('is_active', true).order('display_name', { ascending: true });
     if (error) throw error;
     if (session?.user.id === ownerUserId) {
       familyMembers = (data ?? []) as FamilyMember[];
@@ -578,8 +578,22 @@
       const parameter = record.record_kind === 'invitation' ? 'p_invitation_id' : 'p_grant_id';
       const { data, error } = await supabase.rpc(rpc, { [parameter]: record.record_id });
       if (error || data !== true) throw error ?? new Error('No se pudo revocar el acceso.');
-      await loadFamilyAccess(selectedInviteFamilyId);
-      agendaNotice = 'El acceso quedó revocado.';
+
+      // Revocar el acceso también archiva el familiar: conserva los turnos históricos,
+      // pero lo quita de "Mis Familiares" y evita que vuelva a aparecer al recargar.
+      const familyMemberId = selectedInviteFamilyId;
+      const ownerUserId = session.user.id;
+      const { error: archiveError } = await supabase.from('family_members')
+        .update({ is_active: false })
+        .eq('id', familyMemberId)
+        .eq('owner_user_id', ownerUserId);
+      if (archiveError) throw archiveError;
+
+      familyMembers = familyMembers.filter((member) => member.id !== familyMemberId);
+      if (selectedFamilyMemberId === familyMemberId) selectedFamilyMemberId = '';
+      if (selectedInviteFamilyId === familyMemberId) selectedInviteFamilyId = '';
+      familyAccessRecords = [];
+      agendaNotice = 'El acceso quedó revocado y el familiar se quitó de Mis Familiares. Los turnos anteriores se conservaron.';
     } catch {
       inviteError = 'No pudimos revocar el acceso. Intentá nuevamente.';
     } finally {
