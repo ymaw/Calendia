@@ -863,7 +863,7 @@
   function appointmentTimeClock(value: string) { return formatAppointmentTime(value).split(' ')[0]; }
   function appointmentTimePeriod(value: string) { return formatAppointmentTime(value).split(' ')[1]; }
   function displayDateInput(value: string) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return '';
+    if (!new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$').test(value)) return '';
     const [year, month, day] = value.split('-');
     return `${day}/${month}/${year}`;
   }
@@ -876,7 +876,7 @@
   }
   function handleManualAppointmentDate(value: string) {
     formDateManual = value;
-    const match = /^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/.exec(value.trim());
+    const match = new RegExp('^([0-9]{2})/([0-9]{2})/([0-9]{4})$').exec(value.trim());
     if (!match) return;
     const [, day, month, year] = match;
     const parsed = new Date(Number(year), Number(month) - 1, Number(day));
