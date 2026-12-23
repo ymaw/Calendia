@@ -1048,10 +1048,11 @@ dialog button,.modal-panel button { font:inherit; }
 
 /* Selectores de hora y calendario: centrados y contenidos en el viewport móvil. */
 .appointment-time-picker {
-  left:50%;
+  left:auto;
+  right:0;
   width:min(360px,calc(100vw - 28px));
   max-width:calc(100vw - 28px);
-  transform:translateX(-50%);
+  transform:none;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
   gap:10px;
   box-sizing:border-box;
@@ -1059,14 +1060,14 @@ dialog button,.modal-panel button { font:inherit; }
 .appointment-time-picker .time-picker-column { min-width:0; }
 .appointment-time-picker .time-picker-column > div { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .appointment-date-picker {
-  left:50%;
+  left:0;
   width:min(340px,calc(100vw - 28px));
   max-width:calc(100vw - 28px);
-  transform:translateX(-50%);
+  transform:none;
   box-sizing:border-box;
 }
 @media(max-width:380px) {
-  .appointment-time-picker { width:calc(100vw - 24px); max-width:calc(100vw - 24px); gap:6px; padding:9px; }
+  .appointment-time-picker { width:calc(100vw - 28px); max-width:calc(100vw - 28px); gap:6px; padding:9px; }
   .appointment-time-picker .time-picker-column > div { gap:3px; }
   .appointment-time-picker .time-picker-column button { min-height:30px; font-size:.72rem; }
 }
