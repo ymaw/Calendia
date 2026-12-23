@@ -1115,6 +1115,7 @@
     formCategory = '';
     setAppointmentDate(date);
     formTime = '09:00';
+    showTimePicker = false;
     formLocation = '';
     formNotes = '';
     formFamilyMemberId = '';
@@ -1130,6 +1131,7 @@
     const start = new Date(item.starts_at);
     setAppointmentDate(toDateInput(start));
     formTime = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+    showTimePicker = false;
     formLocation = item.location ?? '';
     formNotes = item.notes ?? '';
     formFamilyMemberId = item.family_member_id ?? '';
@@ -1142,6 +1144,10 @@
     if (!supabase || !session || busy || savingAppointment) return;
     if (formDateManual !== displayDateInput(formDate)) {
       agendaError = 'Ingresá una fecha válida en formato DD/MM/AAAA o elegila en el calendario.';
+      return;
+    }
+    if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(formTime)) {
+      agendaError = 'Ingresá una hora válida en formato HH:MM o elegila en el selector.';
       return;
     }
     const localStart = new Date(`${formDate}T${formTime}:00`);
