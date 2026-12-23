@@ -124,6 +124,9 @@ export default async function handler(req: any, res: any) {
     });
     if (!invitationResponse.ok) {
       const details = await invitationResponse.text();
+      if (details.includes('family invitation rate limit exceeded')) {
+        return json(res, 429, { error: 'Alcanzaste el límite de invitaciones por ahora. Volvé a intentarlo más tarde.' });
+      }
       if (invitationResponse.status === 409 || details.includes('family_access_invitations_pending_unique')) {
         return json(res, 409, { error: 'Ya existe una invitación pendiente para ese correo y familiar.' });
       }
