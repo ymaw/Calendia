@@ -64,14 +64,14 @@ select ok(
     select 1 from pg_catalog.pg_policies
     where schemaname = 'public'
       and tablename = 'appointments'
-      and policyname = 'appointments_select_own'
+      and policyname = 'appointments_select_owner_or_delegated'
       and cmd = 'SELECT'
   )
   and exists (
     select 1 from pg_catalog.pg_policies
     where schemaname = 'public'
       and tablename = 'appointments'
-      and policyname = 'appointments_update_own'
+      and policyname = 'appointments_update_owner_or_delegated'
       and cmd = 'UPDATE'
       and qual is not null
       and with_check is not null
@@ -115,7 +115,7 @@ select ok(
     select 1 from pg_catalog.pg_policies
     where schemaname = 'public'
       and tablename = 'appointment_state_history'
-      and policyname = 'appointment_state_history_select_own'
+      and policyname = 'appointment_state_history_select_owner_or_delegated'
       and cmd = 'SELECT'
   ),
   'el historial solo se consulta mediante una política de propietario'
