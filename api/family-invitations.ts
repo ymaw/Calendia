@@ -25,7 +25,7 @@ function invitationEmailHtml(familyName: string, url: string, expiresAt: string)
 <h1 style="margin:12px 0 14px;font-size:24px;line-height:1.25;color:#17243a">Tenés una invitación para compartir Calendia</h1>
 <p style="font-size:16px;line-height:1.6;color:#42516a">Te invitaron a colaborar con la organización de los turnos de <strong>${safeFamilyName}</strong>.</p>
 <p style="font-size:15px;line-height:1.6;color:#42516a">Al aceptar, vas a poder acceder únicamente a la información y a las acciones que te hayan autorizado. No tendrás acceso al resto de la agenda.</p>
-<p style="margin:26px 0;text-align:center"><a href="${safeUrl}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#176b78;color:#fff;text-decoration:none;font-size:16px;font-weight:700">Revisar invitación</a></p>
+<p style="margin:26px 0;text-align:center"><a href="${safeUrl}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#176b78;color:#fff;text-decoration:none;font-size:16px;font-weight:700">Aceptar invitación</a></p>
 <p style="font-size:13px;line-height:1.6;color:#64748b">Este enlace vence el ${safeExpiry}. Si no esperabas esta invitación, podés ignorar este mensaje.</p>
 <p style="font-size:12px;line-height:1.6;word-break:break-all"><a href="${safeUrl}" style="color:#176b78">${safeUrl}</a></p>
 </td></tr><tr><td style="padding:18px 28px;background:#f8fafc;border-top:1px solid #e8edf4;text-align:center;font-size:12px;color:#718096">Calendia · Gestión sencilla de tus turnos</td></tr>
