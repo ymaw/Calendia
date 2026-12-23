@@ -657,3 +657,58 @@ dialog,.modal-panel,.appointment-modal,.family-invite-form,.label-menu {
 }
 dialog::backdrop,.modal-backdrop { background:rgba(8,18,34,.62); backdrop-filter:blur(4px); }
 dialog button,.modal-panel button { font:inherit; }
+
+
+/* Ajustes de la tarjeta: hora indivisible y etiquetas de traslado compactas. */
+.appointment-card {
+  grid-template-columns: minmax(104px, max-content) minmax(0, 1fr) minmax(96px, 116px);
+}
+.appointment-time {
+  min-width: 0;
+  white-space: nowrap;
+}
+.appointment-time strong {
+  display: inline-block;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  font-size: .84rem;
+  letter-spacing: -.035em;
+}
+.appointment-labels .state-label.transport-none,
+.appointment-labels .state-label.transport-requested,
+.appointment-labels .state-label.transport-approved {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  min-height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  white-space: nowrap;
+  font-size: .66rem;
+  line-height: 1.1;
+}
+@media(max-width:540px) {
+  .appointment-card {
+    grid-template-columns: minmax(96px, max-content) minmax(0, 1fr) minmax(88px, 104px);
+    gap: 7px;
+    padding: 10px;
+  }
+  .appointment-time strong { font-size: .78rem; }
+  .appointment-labels .state-label.transport-none,
+  .appointment-labels .state-label.transport-requested,
+  .appointment-labels .state-label.transport-approved {
+    padding: 5px 6px;
+    font-size: .61rem;
+  }
+}
+@media(max-width:360px) {
+  .appointment-card {
+    grid-template-columns: minmax(91px, max-content) minmax(0, 1fr) minmax(82px, 94px);
+    gap: 5px;
+    padding: 8px;
+  }
+  .appointment-time strong { font-size: .74rem; }
+}
