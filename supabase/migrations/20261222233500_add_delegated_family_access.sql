@@ -253,8 +253,7 @@ begin
      and family_member_id = p_family_member_id
      and invited_email = pg_catalog.lower(pg_catalog.btrim(p_invited_email))
      and accepted_at is null
-     and revoked_at is null
-     and expires_at <= pg_catalog.now();
+     and revoked_at is null;
 
   insert into private.family_access_invitations (
     owner_user_id, family_member_id, invited_email, token_hash,
