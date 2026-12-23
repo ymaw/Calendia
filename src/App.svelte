@@ -1405,7 +1405,7 @@
             <h1>Mi agenda</h1>
             <p class="agenda-subtitle">Organizá tus consultas y tené todo a mano.</p>
           </div>
-          <button class="primary-button agenda-add" type="button" onclick={() => openNewAppointment()}>
+          <button class="primary-button agenda-add desktop-only" type="button" onclick={() => openNewAppointment()}>
             <span aria-hidden="true">＋</span> Nuevo turno
           </button>
         </div>
@@ -1487,7 +1487,7 @@
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
                       <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
-                        {item.transport_status === 'requested' ? 'Traslado solicitado' : item.transport_status === 'approved' ? 'Traslado aprobado' : 'Sin traslado'}
+                        {item.transport_status === 'requested' ? 'Solicitado' : item.transport_status === 'approved' ? 'Aprobado' : 'Sin traslado'}
                       </button>
                       {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
@@ -1526,7 +1526,7 @@
           {/if}
         </section>
 
-        <section class="family-section">
+        <section class="family-section" id="family-section">
           <div class="section-title-row"><div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div><button class="secondary-button" type="button" onclick={() => { showFamilyManager = !showFamilyManager; familyError = ''; }}>{showFamilyManager ? 'Cerrar' : 'Administrar'}</button></div>
           {#if showFamilyManager}
             <form onsubmit={addFamilyMember}>
@@ -1583,7 +1583,7 @@
           {#if upcomingAppointments.length > 0}
             <div class="upcoming-export-actions">
               <button class="secondary-button" type="button" onclick={shareUpcomingAppointments}>Compartir imagen</button>
-              <button class="secondary-button" type="button" onclick={printUpcomingAppointments}>Imprimir</button>
+              
             </div>
           {/if}
           {#if loadingAppointments}
@@ -1601,7 +1601,7 @@
           {/if}
         </section>
 
-        <section class="calendar-section">
+        <section class="calendar-section" id="calendar-section">
           <button class="calendar-toggle" type="button" aria-expanded={showCalendar} onclick={() => showCalendar = !showCalendar}>
             <span><strong>Calendario mensual</strong><small>Consultá otros días y navegá entre meses</small></span>
             <span class="calendar-toggle-action">{showCalendar ? 'Ocultar calendario −' : 'Ver calendario +'}</span>
@@ -1702,7 +1702,7 @@
           </section>
         {/if}
 
-        <section class="history-section">
+        <section class="history-section" id="history-section">
           <button class="history-toggle" type="button" aria-expanded={showHistory} onclick={() => showHistory = !showHistory}>
             <span><strong>Historial de turnos</strong><small>Consultas anteriores y canceladas</small></span><span>{showHistory ? '−' : '+'}</span>
           </button>
@@ -1719,14 +1719,14 @@
                 <div class="history-list state-history-list">
                   {#each stateHistory as event (event.id)}
                     {@const appointment = appointments.find((item) => item.id === event.appointment_id)}
-                    <article class="state-history-item">
-                      <div class="state-history-heading">
+                    <details class="state-history-item">
+                      <summary class="state-history-heading">
                         <strong>{appointment?.title ?? 'Turno'}</strong>
                         <time datetime={event.created_at}>{formatHistoryTimestamp(event.created_at)}</time>
-                      </div>
+                      </summary>
                       <p>{historyFieldLabel(event.field)}: <span>{historyValueLabel(event.field, event.from_value)}</span> → <strong>{historyValueLabel(event.field, event.to_value)}</strong></p>
                       <small>{event.actor_user_id === session.user.id ? 'Modificado por vos' : 'Modificado desde otra cuenta autorizada'}</small>
-                    </article>
+                    </details>
                   {/each}
                 </div>
               {/if}
@@ -1746,6 +1746,13 @@
           {/if}
         </section>
 
+        <nav class="mobile-bottom-nav" aria-label="Navegación principal">
+          <button type="button" onclick={() => document.getElementById('today-section')?.scrollIntoView({ behavior: 'smooth' })}><span aria-hidden="true">⌂</span><small>Inicio</small></button>
+          <button type="button" onclick={() => { showCalendar = true; document.getElementById('calendar-section')?.scrollIntoView({ behavior: 'smooth' }); }}><span aria-hidden="true">▦</span><small>Agenda</small></button>
+          <button class="mobile-add-button" type="button" aria-label="Nuevo turno" onclick={() => openNewAppointment()}><span aria-hidden="true">＋</span></button>
+          <button type="button" onclick={() => document.getElementById('family-section')?.scrollIntoView({ behavior: 'smooth' })}><span aria-hidden="true">♡</span><small>Familia</small></button>
+          <button type="button" onclick={() => document.getElementById('history-section')?.scrollIntoView({ behavior: 'smooth' })}><span aria-hidden="true">◷</span><small>Historial</small></button>
+        </nav>
         <div class="agenda-account">
           <span>{session.user.email}</span>
           <button class="text-button" type="button" onclick={signOut} disabled={busy || savingAppointment}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
