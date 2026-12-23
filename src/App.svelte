@@ -1469,7 +1469,7 @@
           </section>
         {/if}
 
-        <section class="day-appointments">
+        <section class="day-appointments" id="today-section">
           <div class="day-heading">
             <div><p class="eyebrow">TU DÍA</p><h2>{formatLongDate(todayDate)}</h2></div>
             <button class="secondary-button" type="button" onclick={() => openNewAppointment(todayDate)}>＋ Agregar</button>
