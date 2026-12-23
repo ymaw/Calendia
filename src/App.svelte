@@ -468,6 +468,9 @@
   let formTitle = $state('');
   let formCategory = $state('');
   let formDate = $state(toDateInput(new Date()));
+  let formDateManual = $state('');
+  let showAppointmentDatePicker = $state(false);
+  let appointmentDatePickerMonth = $state(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   let formTime = $state('09:00');
   let formLocation = $state('');
   let formNotes = $state('');
@@ -851,8 +854,47 @@
   }
 
   function formatAppointmentTime(value: string) {
-    return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+    const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(value));
+    const hour = parts.find((part) => part.type === 'hour')?.value ?? '12';
+    const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
+    const period = parts.find((part) => part.type === 'dayPeriod')?.value.toLowerCase() ?? 'a.m.';
+    return `${hour}.${minute} ${period}`;
   }
+  function appointmentTimeClock(value: string) { return formatAppointmentTime(value).split(' ')[0]; }
+  function appointmentTimePeriod(value: string) { return formatAppointmentTime(value).split(' ')[1]; }
+  function displayDateInput(value: string) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return '';
+    const [year, month, day] = value.split('-');
+    return `${day}/${month}/${year}`;
+  }
+  function setAppointmentDate(value: string) {
+    formDate = value;
+    formDateManual = displayDateInput(value);
+    const parsed = new Date(`${value}T12:00:00`);
+    appointmentDatePickerMonth = new Date(parsed.getFullYear(), parsed.getMonth(), 1);
+    showAppointmentDatePicker = false;
+  }
+  function handleManualAppointmentDate(value: string) {
+    formDateManual = value;
+    const match = /^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/.exec(value.trim());
+    if (!match) return;
+    const [, day, month, year] = match;
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+    if (parsed.getFullYear() === Number(year) && parsed.getMonth() === Number(month) - 1 && parsed.getDate() === Number(day)) {
+      formDate = toDateInput(parsed);
+      appointmentDatePickerMonth = new Date(parsed.getFullYear(), parsed.getMonth(), 1);
+    }
+  }
+  let appointmentDatePickerTitle = $derived(new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(appointmentDatePickerMonth));
+  let appointmentDatePickerDays = $derived.by(() => {
+    const first = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
+    return Array.from({ length: 42 }, (_, index) => {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      return { key: toDateInput(date), number: date.getDate(), inMonth: date.getMonth() === appointmentDatePickerMonth.getMonth(), selected: toDateInput(date) === formDate };
+    });
+  });
 
   function formatLongDate(value: string) {
     return new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${value}T12:00:00`));
@@ -871,6 +913,7 @@
         number: date.getDate(),
         inMonth: date.getMonth() === visibleMonth.getMonth(),
         selected: key === selectedDate,
+        appointmentCount: appointments.filter((item) => dateKey(item.starts_at) === key && item.status === 'scheduled').length,
         hasAppointments: appointments.some((item) => dateKey(item.starts_at) === key && item.status === 'scheduled')
       };
     });
@@ -1060,7 +1103,7 @@
     isReschedulingAppointment = false;
     formTitle = '';
     formCategory = '';
-    formDate = date;
+    setAppointmentDate(date);
     formTime = '09:00';
     formLocation = '';
     formNotes = '';
@@ -1075,7 +1118,7 @@
     formTitle = item.title;
     formCategory = item.category ?? '';
     const start = new Date(item.starts_at);
-    formDate = toDateInput(start);
+    setAppointmentDate(toDateInput(start));
     formTime = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
     formLocation = item.location ?? '';
     formNotes = item.notes ?? '';
@@ -1485,7 +1528,7 @@
             <div class="appointment-list">
               {#each todayAppointments as item (item.id)}
                 <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
-                  <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
+                  <div class="appointment-time"><strong><span class="appointment-time-clock">{appointmentTimeClock(item.starts_at)}</span><small class="appointment-time-period">{appointmentTimePeriod(item.starts_at)}</small></strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
@@ -1634,12 +1677,12 @@
                   class:selected={day.selected}
                   class:has-events={day.hasAppointments}
                   type="button"
-                  aria-label={day.key}
+                  aria-label={`${day.key}${day.appointmentCount ? `, ${day.appointmentCount} turnos` : ', sin turnos'}`}
                   aria-pressed={day.selected}
                   onclick={() => selectCalendarDate(day.key)}
                 >
                   <span>{day.number}</span>
-                  {#if day.hasAppointments}<i aria-hidden="true"></i>{/if}
+                  {#if day.hasAppointments}<i aria-hidden="true"></i><small class="calendar-day-count">{day.appointmentCount}</small>{/if}
                 </button>
               {/each}
             </div>
@@ -1660,7 +1703,7 @@
               <div class="appointment-list">
                 {#each selectedAppointments as item (item.id)}
                   <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
-                    <div class="appointment-time"><strong>{formatAppointmentTime(item.starts_at)}</strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
+                    <div class="appointment-time"><strong><span class="appointment-time-clock">{appointmentTimeClock(item.starts_at)}</span><small class="appointment-time-period">{appointmentTimePeriod(item.starts_at)}</small></strong><span>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Turno'}</span></div>
                     <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                     <div class="appointment-labels">
                     <div class="appointment-label-control">
@@ -1785,7 +1828,7 @@
               <label for="appointment-category">Categoría <span>(opcional)</span></label>
               <input id="appointment-category" bind:value={formCategory} maxlength="80" placeholder="Ej. Control, estudio, consulta" />
               <div class="form-two-columns">
-                <div><label for="appointment-date">Fecha</label><input id="appointment-date" type="date" bind:value={formDate} required /></div>
+                <div class="appointment-date-field"><label for="appointment-date">Fecha</label><div class="appointment-date-input-row"><input id="appointment-date" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/AAAA" value={formDateManual} oninput={(event) => handleManualAppointmentDate(event.currentTarget.value)} required /><button type="button" class="date-picker-trigger" aria-label="Abrir calendario de fecha" aria-expanded={showAppointmentDatePicker} onclick={() => showAppointmentDatePicker = !showAppointmentDatePicker}>▦</button></div>{#if showAppointmentDatePicker}<div class="appointment-date-picker"><div class="appointment-date-picker-heading"><button type="button" aria-label="Mes anterior" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() - 1, 1)}>‹</button><strong>{appointmentDatePickerTitle}</strong><button type="button" aria-label="Mes siguiente" onclick={() => appointmentDatePickerMonth = new Date(appointmentDatePickerMonth.getFullYear(), appointmentDatePickerMonth.getMonth() + 1, 1)}>›</button></div><div class="appointment-date-picker-grid appointment-date-picker-weekdays">{#each ['Lu','Ma','Mi','Ju','Vi','Sá','Do'] as weekday}<span>{weekday}</span>{/each}</div><div class="appointment-date-picker-grid">{#each appointmentDatePickerDays as day (day.key)}<button type="button" class:outside={!day.inMonth} class:selected={day.selected} onclick={() => setAppointmentDate(day.key)}>{day.number}</button>{/each}</div></div>{/if}</div>
                 <div><label for="appointment-time">Hora</label><input id="appointment-time" type="time" bind:value={formTime} required /></div>
               </div>
               <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
