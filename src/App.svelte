@@ -857,7 +857,8 @@
     const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(value));
     const hour = parts.find((part) => part.type === 'hour')?.value ?? '12';
     const minute = parts.find((part) => part.type === 'minute')?.value ?? '00';
-    const period = parts.find((part) => part.type === 'dayPeriod')?.value.toLowerCase() ?? 'a.m.';
+    const periodPart = parts.find((part) => part.type === 'dayPeriod')?.value.toLowerCase() ?? 'am';
+    const period = periodPart === 'pm' ? 'p.m.' : 'a.m.';
     return `${hour}.${minute} ${period}`;
   }
   function appointmentTimeClock(value: string) { return formatAppointmentTime(value).split(' ')[0]; }
