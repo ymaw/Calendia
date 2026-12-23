@@ -221,5 +221,14 @@ select ok(
   'crear, modificar o cancelar exige también permiso de lectura'
 );
 
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_constraint
+    where conname = 'family_access_invitations_acceptance_consistency'
+      and conrelid = 'private.family_access_invitations'::regclass
+  ),
+  'la aceptación conserva una marca temporal coherente aunque se elimine la cuenta invitada'
+);
+
 select * from finish();
 rollback;
