@@ -180,7 +180,9 @@
     }
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : prefersDark ? 'dark' : 'light');
-    const invitationToken = new URLSearchParams(window.location.search).get('family_invitation') ?? '';
+    const invitationHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const invitationToken = new URLSearchParams(window.location.search).get('family_invitation')
+      ?? invitationHash.get('family_invitation') ?? '';
     if (/^[0-9a-f]{64}$/i.test(invitationToken)) pendingFamilyInvitationToken = invitationToken.toLowerCase();
     if (!supabase) return;
 
@@ -569,6 +571,9 @@
       pendingFamilyInvitationToken = '';
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('family_invitation');
+      const remainingHash = new URLSearchParams(cleanUrl.hash.replace(/^#/, ''));
+      remainingHash.delete('family_invitation');
+      cleanUrl.hash = remainingHash.toString();
       window.history.replaceState({}, '', cleanUrl.toString());
       notify('Aceptaste la invitación. El vínculo quedó registrado; estamos completando la vista de turnos compartidos.', 'success');
       await loadAppointments();
