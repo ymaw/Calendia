@@ -270,10 +270,6 @@ input:disabled{opacity:.65}
  .upcoming-card{padding:15px}
  .day-appointments{padding:16px}
  .day-heading h2{font-size:.96rem}
- .appointment-card{grid-template-columns:62px minmax(0,1fr) minmax(108px,auto);gap:10px;padding:12px}
- .appointment-labels{grid-column:3;grid-row:1 / span 2;max-width:126px}
- .appointment-actions{grid-column:2 / -1;justify-content:flex-start}
- .appointment-actions{grid-column:2;justify-content:flex-start}
  .history-item{grid-template-columns:1fr auto}
  .history-item strong{grid-column:1}
  .history-item small{grid-column:2;grid-row:1/3;align-self:center}
@@ -620,11 +616,7 @@ input:disabled{opacity:.65}
 
 
 /* Ajustes de legibilidad y navegación móvil. */
-.appointment-card { grid-template-columns: minmax(92px, max-content) minmax(0,1fr) minmax(104px,126px); }
-.appointment-time { min-width: 0; }
-.appointment-time strong { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: .94rem; letter-spacing: -.025em; }
 .state-label.transport-requested,.state-label.transport-approved,.state-label.transport-none { width:100%; min-height:34px; padding:7px 10px; font-size:.72rem; line-height:1.15; white-space:nowrap; }
-.appointment-labels { min-width:0; }
 .label-menu { z-index:20; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--ink); box-shadow:var(--shadow); }
 .label-menu button { color:var(--ink); background:transparent; border-radius:8px; }
 .label-menu button:hover { background:var(--surface-soft,var(--page)); }
@@ -636,9 +628,6 @@ input:disabled{opacity:.65}
 .state-history-item:not([open]) > p,.state-history-item:not([open]) > small { display:none; }
 .mobile-bottom-nav { display:none; }
 @media(max-width:540px) {
-  .appointment-card { grid-template-columns:minmax(90px,max-content) minmax(0,1fr) minmax(96px,112px); gap:8px; padding:11px; }
-  .appointment-time strong { font-size:.86rem; }
-  .appointment-labels { max-width:none; grid-column:3; grid-row:1 / span 2; }
   .state-label.transport-requested,.state-label.transport-approved,.state-label.transport-none { padding:6px 7px; font-size:.66rem; }
   .mobile-bottom-nav { position:fixed; z-index:50; inset:auto 0 0; display:grid; grid-template-columns:1fr 1fr 1.1fr 1fr 1fr; align-items:end; gap:2px; padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); border-top:1px solid var(--border); background:color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter:blur(16px); box-shadow:0 -8px 24px rgba(0,0,0,.10); }
   .mobile-bottom-nav button { display:grid; justify-items:center; align-content:center; gap:3px; min-width:0; min-height:42px; padding:2px; border:0; background:transparent; color:var(--muted); cursor:pointer; }
