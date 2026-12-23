@@ -1537,7 +1537,7 @@
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
                       <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
-                        {item.transport_status === 'requested' ? 'Solicitado' : item.transport_status === 'approved' ? 'Aprobado' : 'Sin traslado'}
+                        {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
                       {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
