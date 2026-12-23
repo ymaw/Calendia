@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(22);
 
 select ok(
   exists (
@@ -228,6 +228,13 @@ select ok(
       and conrelid = 'private.family_access_invitations'::regclass
   ),
   'la aceptación conserva una marca temporal coherente aunque se elimine la cuenta invitada'
+);
+
+select ok(
+  position('family invitation rate limit exceeded' in pg_catalog.pg_get_functiondef(
+    'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)'::regprocedure
+  )) > 0,
+  'la emisión de invitaciones tiene un límite horario contra el abuso del correo'
 );
 
 select * from finish();
