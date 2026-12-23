@@ -764,3 +764,155 @@ dialog button,.modal-panel button { font:inherit; }
 .calendar-day.has-events:not(.selected) { border-color:color-mix(in srgb,var(--accent) 28%,transparent); }
 .calendar-day-count { position:absolute; right:4px; top:3px; min-width:13px; height:13px; padding:0 3px; border-radius:8px; background:var(--accent); color:#fff; font-size:.55rem; font-weight:800; line-height:13px; text-align:center; }
 .calendar-day i { bottom:5px; width:5px; height:5px; }
+
+
+/* Ajustes de legibilidad y composición de las tarjetas en pantallas pequeñas. */
+.appointment-time {
+  width: max-content;
+  min-width: 0;
+  overflow: visible;
+}
+.appointment-time > strong {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-items: start;
+  width: max-content;
+  min-width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  line-height: 1;
+}
+.appointment-time-clock {
+  display: block;
+  font-size: 1.38rem;
+  font-weight: 850;
+  line-height: 1.05;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.appointment-time-period {
+  display: block;
+  margin-top: 4px;
+  font-size: .8rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+.appointment-labels {
+  min-width: 0;
+  overflow: visible;
+}
+.appointment-label-control {
+  width: max-content;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+.appointment-labels .appointment-state-pending,
+.appointment-labels .appointment-state-completed,
+.appointment-labels .appointment-state-cancelled,
+.appointment-labels .appointment-state-rescheduled {
+  display: inline-flex;
+  width: max-content;
+  max-width: none;
+  min-width: max-content;
+  flex: 0 0 auto;
+  align-items: center;
+  white-space: nowrap !important;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  text-align: center;
+  padding-inline: 10px;
+}
+.appointment-actions {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+  align-self: end;
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin: 9px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+}
+.appointment-actions button {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--page);
+  line-height: 1.2;
+}
+.appointment-actions .cancel-action {
+  color: #B65C5C;
+  border-color: color-mix(in srgb, #B65C5C 35%, var(--border));
+}
+.calendar-day {
+  position: relative;
+  overflow: visible;
+}
+.calendar-day.has-events > span {
+  font-weight: 850;
+}
+.calendar-day-count {
+  z-index: 1;
+  pointer-events: none;
+}
+.appointment-date-field {
+  z-index: 2;
+}
+.appointment-date-picker {
+  width: min(310px, calc(100vw - 40px));
+  max-width: calc(100vw - 40px);
+}
+@media(max-width:540px) {
+  .appointment-card {
+    grid-template-columns: minmax(112px, max-content) minmax(0, 1fr);
+    align-items: start;
+    gap: 9px 12px;
+  }
+  .appointment-time-clock { font-size: 1.38rem; }
+  .appointment-time-period { font-size: .8rem; }
+  .appointment-labels {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    justify-self: start;
+    gap: 7px;
+    width: 100%;
+    max-width: 100%;
+  }
+  .appointment-label-control {
+    width: max-content;
+    max-width: 100%;
+  }
+  .appointment-labels .appointment-state-pending,
+  .appointment-labels .appointment-state-completed,
+  .appointment-labels .appointment-state-cancelled,
+  .appointment-labels .appointment-state-rescheduled {
+    min-width: max-content;
+    max-width: none;
+    white-space: nowrap !important;
+  }
+  .appointment-actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+  .appointment-date-picker {
+    left: 0;
+    right: auto;
+  }
+}
+@media(max-width:360px) {
+  .appointment-card {
+    grid-template-columns: minmax(104px, max-content) minmax(0, 1fr);
+  }
+}
