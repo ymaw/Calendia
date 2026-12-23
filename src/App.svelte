@@ -1713,11 +1713,11 @@
 
         <section class="history-section" id="history-section">
           <button class="history-toggle" type="button" aria-expanded={showHistory} onclick={() => showHistory = !showHistory}>
-            <span><strong>Historial de turnos</strong><small>Consultas anteriores y canceladas</small></span><span>{showHistory ? '−' : '+'}</span>
+            <span><strong>Historial de turnos</strong><small>Turnos pasados y cambios importantes</small></span><span>{showHistory ? '−' : '+'}</span>
           </button>
           {#if showHistory}
             <div class="history-subsection">
-              <h3>Cambios recientes</h3>
+              <h3>Últimos cambios (hasta 5)</h3>
               {#if stateHistoryLoading}
                 <p class="history-feedback">Cargando cambios…</p>
               {:else if stateHistoryError}
@@ -1726,7 +1726,7 @@
                 <p class="history-feedback">Todavía no hay cambios registrados.</p>
               {:else}
                 <div class="history-list state-history-list">
-                  {#each stateHistory as event (event.id)}
+                  {#each stateHistory.slice(0, 5) as event (event.id)}
                     {@const appointment = appointments.find((item) => item.id === event.appointment_id)}
                     <details class="state-history-item">
                       <summary class="state-history-heading">
