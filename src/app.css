@@ -797,21 +797,32 @@ dialog button,.modal-panel button { font:inherit; }
 }
 .time-picker-separator { align-self:center; color:var(--muted); font-weight:800; }
 
-/* Tarjetas: hora protagonista, etiquetas arriba a la derecha y acciones al pie. */
+/* Tarjetas de turno: hora y estado a la izquierda, datos al centro y etiquetas a la derecha. */
 .appointment-card {
   position:relative;
-  grid-template-columns:minmax(116px,max-content) minmax(0,1fr) minmax(118px,max-content);
+  display:grid;
+  grid-template-columns:minmax(138px, .82fr) minmax(0, 2fr) minmax(132px, 1fr);
   align-items:start;
   gap:12px;
 }
-.appointment-time { align-content:start; gap:5px; min-width:0; }
+.appointment-time {
+  grid-column:1;
+  grid-row:1;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  align-content:start;
+  gap:7px;
+  min-width:0;
+}
 .appointment-time > strong {
   display:flex;
   flex-direction:column;
   align-items:flex-start;
   width:max-content;
   max-width:100%;
-  gap:2px;
+  gap:3px;
+  margin:0;
   overflow:visible;
   white-space:nowrap;
   line-height:1;
@@ -819,50 +830,71 @@ dialog button,.modal-panel button { font:inherit; }
 }
 .appointment-time-clock {
   display:block;
-  font-size:1.9rem;
+  font-size:2.35rem;
   font-weight:900;
-  line-height:1;
+  line-height:.98;
   letter-spacing:-.055em;
   white-space:nowrap;
 }
 .appointment-time-period {
   display:block;
-  margin-top:2px;
-  font-size:1rem;
-  font-weight:800;
+  margin:0;
+  font-size:1.65rem;
+  font-weight:850;
   line-height:1;
+  letter-spacing:-.025em;
   white-space:nowrap;
 }
-.appointment-time > span { font-size:.68rem; }
+.appointment-time .appointment-time-status {
+  display:block;
+  margin:2px 0 0;
+  color:var(--muted);
+  font-size:.78rem;
+  font-weight:750;
+  line-height:1.25;
+  white-space:normal;
+}
+.appointment-details {
+  grid-column:2;
+  grid-row:1;
+  min-width:0;
+  padding-top:2px;
+}
 .appointment-labels {
   grid-column:3;
-  grid-row:1 / span 2;
+  grid-row:1;
   display:flex;
   flex-direction:column;
   align-items:flex-end;
-  justify-self:end;
+  justify-self:stretch;
   gap:7px;
   min-width:0;
-  max-width:none;
+  max-width:100%;
   margin:0;
   overflow:visible;
 }
-.appointment-label-control { display:inline-flex; position:relative; width:max-content; max-width:100%; justify-content:flex-end; }
+.appointment-label-control {
+  position:relative;
+  display:flex;
+  justify-content:flex-end;
+  width:100%;
+  min-width:0;
+}
 .appointment-labels .state-label {
   display:inline-flex;
-  width:max-content;
-  max-width:none;
-  min-width:max-content;
+  width:auto;
+  max-width:100%;
+  min-width:0;
   align-items:center;
-  white-space:nowrap !important;
-  word-break:keep-all;
-  overflow-wrap:normal;
-  text-align:center;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  text-align:right;
 }
 .appointment-labels .label-menu { left:auto; right:0; }
-.appointment-details { min-width:0; }
 .appointment-actions {
   grid-column:1 / -1;
+  grid-row:2;
   display:flex;
   width:100%;
   justify-content:flex-end;
@@ -883,51 +915,55 @@ dialog button,.modal-panel button { font:inherit; }
   font-weight:750;
 }
 .appointment-actions .cancel-action { color:#B65C5C; }
+
 @media(max-width:540px) {
   .appointment-card {
-    grid-template-columns:minmax(104px,max-content) minmax(0,1fr);
+    grid-template-columns:minmax(88px, .78fr) minmax(0, 1.65fr) minmax(82px, .95fr);
     align-items:start;
-    gap:9px 12px;
+    gap:9px;
     padding:12px;
   }
-  .appointment-time { grid-column:1; grid-row:1; }
-  .appointment-time-clock { font-size:1.85rem; }
-  .appointment-time-period { font-size:.98rem; }
+  .appointment-time { grid-column:1; grid-row:1; gap:6px; }
+  .appointment-time-clock { font-size:1.95rem; }
+  .appointment-time-period { font-size:1.4rem; }
+  .appointment-time .appointment-time-status { font-size:.68rem; }
+  .appointment-details { grid-column:2; grid-row:1; padding:1px 0 0; }
+  .appointment-details h3 { font-size:.84rem; overflow-wrap:anywhere; }
+  .appointment-details p { font-size:.69rem; }
   .appointment-labels {
-    position:absolute;
-    top:12px;
-    right:12px;
-    grid-column:auto;
-    grid-row:auto;
+    position:static;
+    grid-column:3;
+    grid-row:1;
     align-items:flex-end;
     justify-content:flex-start;
-    width:max-content;
-    max-width:calc(100% - 126px);
+    width:100%;
+    max-width:100%;
     gap:6px;
   }
-  .appointment-label-control { width:max-content; max-width:100%; }
+  .appointment-label-control { width:100%; max-width:100%; }
   .appointment-labels .state-label {
-    min-width:0;
     max-width:100%;
-    padding:5px 8px;
-    font-size:.63rem;
-  }
-  .appointment-details {
-    grid-column:1 / -1;
-    grid-row:2;
-    padding-top:2px;
+    min-width:0;
+    padding:5px 6px;
+    font-size:.59rem;
+    line-height:1.2;
+    text-align:right;
   }
   .appointment-actions {
     grid-column:1 / -1;
-    grid-row:3;
+    grid-row:2;
     justify-content:flex-end;
     margin-top:5px;
   }
 }
 @media(max-width:360px) {
-  .appointment-card { grid-template-columns:minmax(96px,max-content) minmax(0,1fr); }
+  .appointment-card {
+    grid-template-columns:minmax(78px, .72fr) minmax(0, 1.55fr) minmax(74px, .9fr);
+    gap:7px;
+    padding:10px;
+  }
   .appointment-time-clock { font-size:1.72rem; }
-  .appointment-time-period { font-size:.9rem; }
-  .appointment-labels { max-width:calc(100% - 116px); }
-  .appointment-labels .state-label { padding:4px 6px; font-size:.59rem; }
+  .appointment-time-period { font-size:1.22rem; }
+  .appointment-time .appointment-time-status { font-size:.63rem; }
+  .appointment-labels .state-label { padding:4px 5px; font-size:.55rem; }
 }
