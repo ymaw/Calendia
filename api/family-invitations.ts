@@ -59,6 +59,7 @@ export default async function handler(req: any, res: any) {
     : '';
   if (!accessToken) return json(res, 401, { error: 'Necesitás iniciar sesión nuevamente.' });
 
+  let stage = 'session_validation';
   try {
     const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}` },
@@ -89,9 +90,10 @@ export default async function handler(req: any, res: any) {
       return json(res, 400, { error: 'No podés enviarte una invitación a tu propia cuenta.' });
     }
 
+    stage = 'family_lookup';
     const familyResponse = await fetch(
       `${supabaseUrl}/rest/v1/family_members?id=eq.${encodeURIComponent(familyMemberId)}&owner_user_id=eq.${encodeURIComponent(user.id)}&select=display_name,is_active`,
-      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } },
+      { headers: { apikey: serviceRoleKey } },
     );
     if (!familyResponse.ok) throw new Error('family_lookup_failed');
     const familyRows = await familyResponse.json() as Array<{ display_name: string; is_active: boolean }>;
@@ -104,11 +106,11 @@ export default async function handler(req: any, res: any) {
     const tokenHash = new Uint8Array(await crypto.subtle.digest('SHA-256', tokenBytes));
     const tokenHashHex = `\\x${hex(tokenHash)}`;
 
+    stage = 'invitation_creation';
     const invitationResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/create_family_invitation`, {
       method: 'POST',
       headers: {
         apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -142,6 +144,7 @@ export default async function handler(req: any, res: any) {
       dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
     }).format(expiresAt);
 
+    stage = 'brevo_delivery';
     const mailResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': brevoApiKey, 'Content-Type': 'application/json', accept: 'application/json' },
@@ -159,7 +162,12 @@ export default async function handler(req: any, res: any) {
     }
 
     return json(res, 200, { ok: true, message: 'Enviamos la invitación. Tiene una validez de 24 horas.' });
-  } catch {
+  } catch (error) {
+    // Keep diagnostics useful without logging credentials, tokens, email addresses or request bodies.
+    console.error('[family-invitations] request failed', {
+      stage,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
     return json(res, 500, { error: 'No pudimos procesar la invitación. Intentá nuevamente.' });
   }
 }
