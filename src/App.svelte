@@ -2165,8 +2165,10 @@
                 {/each}
               </div>
             </section>
+            {#if session}
             <section class="preference-group" aria-labelledby="reminders-title">
               <div><h3 id="reminders-title">Recordatorios de turnos</h3><p>Elegí cuándo querés recibir avisos antes de cada turno.</p></div>
+              {#if notificationPreferencesLoaded}<small class="preference-loaded">Preferencias sincronizadas con tu cuenta.</small>{/if}
               <label class="preference-switch"><span><strong>4 días antes</strong><small>Un primer aviso para organizarte.</small></span><input type="checkbox" bind:checked={reminderFourDays} /></label>
               <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} /></label>
             </section>
@@ -2179,6 +2181,9 @@
                 <p class="preference-note">El permiso está concedido. La entrega automática se activará cuando quede configurado el envío seguro del servidor.</p>
               {/if}
             </section>
+            {:else}
+              <p class="preference-note">Iniciá sesión para configurar los recordatorios de tu cuenta.</p>
+            {/if}
             {#if notificationPreferencesError}<p class="form-error" role="alert">{notificationPreferencesError}</p>{/if}
             <div class="modal-actions">
               <button class="secondary-button" type="button" onclick={() => showPreferences = false}>Cerrar</button>
