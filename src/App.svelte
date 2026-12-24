@@ -454,7 +454,7 @@
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
       if (nextSession) void loadNotificationPreferences();
-      else { notificationPreferencesLoaded = false; reminderPushEnabled = false; reminderAdvanceEnabled = true; reminderAdvanceDays = '5'; reminderOneDay = true; }
+      else { notificationPreferencesLoaded = false; reminderPushEnabled = false; reminderAdvanceEnabled = true; reminderAdvanceDays = '5'; reminderOneDay = true; familyNotificationPreferences = []; familyNotificationPreferencesLoaded = false; familyNotificationPreferencesAvailable = null; familyNotificationPreferencesError = ''; familyNotificationPreferencesLoading = false; familyNotificationSavingId = ''; }
       if (nextSession && pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
