@@ -210,6 +210,7 @@
     }
     familyNotificationSavingId = familyMemberId;
     familyNotificationPreferencesError = '';
+    notificationSaveFeedback = '';
     try {
       const values = {
         push_enabled: next.push_enabled,
@@ -2395,6 +2396,9 @@
                   </div>
                 {/each}
                 <p class="preference-note">Los turnos propios y los compartidos se notificarán por separado. Estos avisos no se enviarán hasta que Calendia tenga habilitado el servicio seguro de notificaciones.</p>
+              {/if}
+              {#if familyNotificationPreferencesError && familyNotificationPreferencesAvailable !== false}
+                <p class="form-error" role="alert">{familyNotificationPreferencesError}</p>
               {/if}
             </section>
             <section class="preference-group" aria-labelledby="push-title">
