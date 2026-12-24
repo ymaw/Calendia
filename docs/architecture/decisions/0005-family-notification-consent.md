@@ -68,5 +68,5 @@ Nunca se combinarán turnos propios y compartidos en una misma notificación. Va
 - La cola guarda la fecha local del aviso y permite agrupar por destinatario, fecha y origen. El servicio de envío todavía debe consolidar las filas en una notificación por grupo.
 - Cambios de turno, preferencias, consentimiento, concesiones de acceso o estado activo del perfil reconstruyen la cola. Los avisos pendientes/en proceso anteriores se cancelan; los ya enviados no se repiten.
 - Al finalizar o eliminar una concesión de acceso, el consentimiento de ese vínculo se desactiva. Si el acceso se concede nuevamente, el familiar debe aceptar otra vez los avisos.
-- La hora programada de cada aviso se calcula conservando la hora local del turno en la fecha de recordatorio. Esta decisión debe confirmarse antes de implementar el envío real.
+- La hora `scheduled_for` conserva provisionalmente la hora local del turno. Esto no garantiza que varios turnos del mismo día se envíen juntos si tienen horas diferentes. Antes de activar el sender debe definirse una hora común diaria (recomendación: 9:00 AM hora local) y hacer que el agrupamiento espere esa hora.
 - La migración de consentimiento familiar y la generación de recordatorios permanecen únicamente en el repositorio; no se aplicaron a Supabase remoto.
