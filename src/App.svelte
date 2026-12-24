@@ -579,21 +579,13 @@
       const { data, error } = await supabase.rpc(rpc, { [parameter]: record.record_id });
       if (error || data !== true) throw error ?? new Error('No se pudo revocar el acceso.');
 
-      // Revocar el acceso también archiva el familiar: conserva los turnos históricos,
-      // pero lo quita de "Mis Familiares" y evita que vuelva a aparecer al recargar.
-      const familyMemberId = selectedInviteFamilyId;
-      const ownerUserId = session.user.id;
-      const { error: archiveError } = await supabase.from('family_members')
-        .update({ is_active: false })
-        .eq('id', familyMemberId)
-        .eq('owner_user_id', ownerUserId);
-      if (archiveError) throw archiveError;
-
-      familyMembers = familyMembers.filter((member) => member.id !== familyMemberId);
-      if (selectedFamilyMemberId === familyMemberId) selectedFamilyMemberId = '';
-      if (selectedInviteFamilyId === familyMemberId) selectedInviteFamilyId = '';
-      familyAccessRecords = [];
-      agendaNotice = 'El acceso quedó revocado y el familiar se quitó de Mis Familiares. Los turnos anteriores se conservaron.';
+      // Revocar una invitación o una concesión afecta únicamente a ese vínculo.
+      // El perfil familiar y sus turnos pertenecen al titular y no deben archivarse
+      // por revocar el acceso de una cuenta concreta.
+      await loadFamilyAccess(selectedInviteFamilyId);
+      agendaNotice = record.record_kind === 'invitation'
+        ? 'La invitación quedó revocada. El perfil familiar y sus turnos se conservaron.'
+        : 'El acceso de esa cuenta quedó revocado. El perfil familiar y sus turnos se conservaron.';
     } catch {
       inviteError = 'No pudimos revocar el acceso. Intentá nuevamente.';
     } finally {
