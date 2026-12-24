@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(12);
 
 select ok(
   exists (
@@ -154,6 +154,20 @@ select ok(
     'private.sync_appointment_reminders_after_change()'::regprocedure
   )) > 0,
   'editar datos descriptivos no vuelve a programar avisos ni genera duplicados'
+);
+
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_trigger
+    where tgname = 'family_access_grants_disable_notification_consent'
+      and tgrelid = 'public.family_access_grants'::regclass
+      and not tgisinternal
+  )
+  and position('set push_enabled = false' in pg_catalog.pg_get_functiondef(
+    'private.disable_family_notification_consent_after_access_end()'::regprocedure
+  )) > 0,
+  'revocar o eliminar el acceso delegado desactiva el consentimiento y exige una nueva aceptación'
 );
 
 select * from finish();
