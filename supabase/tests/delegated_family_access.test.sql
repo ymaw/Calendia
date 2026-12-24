@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(26);
 
 select ok(
   exists (
@@ -242,6 +242,41 @@ select ok(
     'public.create_family_invitation(uuid,uuid,text,bytea,boolean,boolean,boolean,boolean)'::regprocedure
   )) > 0,
   'la emisión de invitaciones tiene un límite horario contra el abuso del correo'
+);
+
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'list_my_family_access'
+      and p.pronargs = 0
+      and p.prosecdef
+      and p.provolatile = 's'
+      and p.proconfig @> array['search_path=""']
+  ),
+  'el delegado puede consultar sus concesiones mediante una función estable y acotada'
+);
+
+select ok(
+  has_function_privilege('authenticated', 'public.list_my_family_access()', 'execute')
+  and not has_function_privilege('anon', 'public.list_my_family_access()', 'execute')
+  and not has_function_privilege('public', 'public.list_my_family_access()', 'execute'),
+  'la consulta de concesiones propias requiere autenticación'
+);
+
+select ok(
+  position('g.member_user_id = ( SELECT auth.uid()' in pg_catalog.pg_get_functiondef(
+    'public.list_my_family_access()'::regprocedure
+  )) > 0
+  and position('g.revoked_at IS NULL' in pg_catalog.pg_get_functiondef(
+    'public.list_my_family_access()'::regprocedure
+  )) > 0
+  and position('fm.is_active' in pg_catalog.pg_get_functiondef(
+    'public.list_my_family_access()'::regprocedure
+  )) > 0,
+  'la consulta solo devuelve permisos activos del usuario autenticado y familiares activos'
 );
 
 select * from finish();
