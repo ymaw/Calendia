@@ -21,6 +21,7 @@
   let notificationSaving = $state(false);
   let notificationPreferencesLoaded = $state(false);
   let notificationPreferencesError = $state('');
+  let notificationSaveFeedback = $state('');
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
@@ -85,6 +86,7 @@
     if (!supabase || !session || notificationSaving) return;
     notificationSaving = true;
     notificationPreferencesError = '';
+    notificationSaveFeedback = '';
     try {
       const { data: existing, error: lookupError } = await supabase
         .from('notification_preferences')
@@ -110,6 +112,7 @@
         : await supabase.from('notification_preferences').insert(values);
       if (result.error) throw result.error;
       notificationPreferencesLoaded = true;
+      notificationSaveFeedback = `Cambios guardados correctamente. ${new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date())}`;
       notify('Guardamos tus preferencias de recordatorios.', 'success');
     } catch {
       notificationPreferencesError = 'No pudimos guardar los cambios. Revisá tu conexión e intentá nuevamente.';
@@ -2175,11 +2178,11 @@
             </section>
             {#if session}
             <section class="preference-group" aria-labelledby="reminders-title">
-              <div><h3 id="reminders-title">Recordatorios de turnos</h3><p>Elegí cuándo querés recibir avisos antes de cada turno.</p></div>
+              <div><h3 id="reminders-title">Recordatorios de turnos</h3><p>Elegí cuándo querés recibir avisos antes de cada turno. El plazo se calcula desde la fecha agendada del turno.</p></div>
               {#if notificationPreferencesLoaded}<small class="preference-loaded">Preferencias sincronizadas con tu cuenta.</small>{/if}
-              <label class="preference-switch"><span><strong>Recordatorio anticipado</strong><small>Activá o desactivá el aviso previo.</small></span><input type="checkbox" bind:checked={reminderAdvanceEnabled} /></label>
-              <label class="preference-day-field" for="reminder-advance-days"><span><strong>¿Cuántos días antes?</strong><small>Podés elegir entre 1 y 30 días. El valor inicial es 5.</small></span><input id="reminder-advance-days" type="number" min="1" max="30" step="1" bind:value={reminderAdvanceDays} disabled={!reminderAdvanceEnabled} /></label>
-              <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} /></label>
+              <label class="preference-switch"><span><strong>Recordatorio anticipado</strong><small>Activá o desactivá el aviso previo.</small></span><input type="checkbox" bind:checked={reminderAdvanceEnabled} onchange={() => notificationSaveFeedback = ''} /></label>
+              <label class="preference-day-field" for="reminder-advance-days"><span><strong>¿Cuántos días antes?</strong><small>Podés elegir entre 1 y 30 días. El valor inicial es 5.</small></span><input id="reminder-advance-days" type="number" min="1" max="30" step="1" bind:value={reminderAdvanceDays} oninput={() => notificationSaveFeedback = ''} disabled={!reminderAdvanceEnabled} /></label>
+              <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} onchange={() => notificationSaveFeedback = ''} /></label>
             </section>
             <section class="preference-group" aria-labelledby="push-title">
               <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>El permiso se solicita al navegador y podés revocarlo cuando quieras.</p></div>
@@ -2194,6 +2197,7 @@
               <p class="preference-note">Iniciá sesión para configurar los recordatorios de tu cuenta.</p>
             {/if}
             {#if notificationPreferencesError}<p class="form-error" role="alert">{notificationPreferencesError}</p>{/if}
+            {#if notificationSaveFeedback}<p class="preference-save-success" role="status" aria-live="polite">✓ {notificationSaveFeedback}</p>{/if}
             <div class="modal-actions">
               <button class="secondary-button" type="button" onclick={() => showPreferences = false}>Cerrar</button>
               {#if session}
