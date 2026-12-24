@@ -267,10 +267,10 @@ select ok(
 );
 
 select ok(
-  position('g.member_user_id = ( SELECT auth.uid()' in pg_catalog.pg_get_functiondef(
+  position('g.member_user_id = (select auth.uid())' in pg_catalog.pg_get_functiondef(
     'public.list_my_family_access()'::regprocedure
   )) > 0
-  and position('g.revoked_at IS NULL' in pg_catalog.pg_get_functiondef(
+  and position('g.revoked_at is null' in pg_catalog.pg_get_functiondef(
     'public.list_my_family_access()'::regprocedure
   )) > 0
   and position('fm.is_active' in pg_catalog.pg_get_functiondef(
