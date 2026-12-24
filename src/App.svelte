@@ -11,6 +11,15 @@
   type AuthMode = 'login' | 'signup' | 'forgot' | 'update-password';
 
   let theme = $state<Theme>('light');
+  type ZoomLevel = '100' | '110' | '125' | '150';
+  let zoomLevel = $state<ZoomLevel>('100');
+  let showPreferences = $state(false);
+  let reminderFourDays = $state(true);
+  let reminderOneDay = $state(true);
+  let notificationPermission = $state<NotificationPermission>('default');
+  let notificationSaving = $state(false);
+  let notificationPreferencesLoaded = $state(false);
+  let notificationPreferencesError = $state('');
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
@@ -44,6 +53,77 @@
     resolve?.(confirmed);
   }
 
+
+  function applyZoom(nextZoom: ZoomLevel) {
+    zoomLevel = nextZoom;
+    document.documentElement.style.fontSize = `${nextZoom}%`;
+    try { localStorage.setItem('calendia-zoom', nextZoom); } catch { /* Se conserva en memoria. */ }
+  }
+
+  async function loadNotificationPreferences() {
+    if (!supabase || !session) return;
+    const { data, error } = await supabase
+      .from('notification_preferences')
+      .select('reminder_4_days_enabled, reminder_1_day_enabled')
+      .eq('owner_user_id', session.user.id)
+      .is('family_member_id', null)
+      .maybeSingle();
+    if (error) {
+      notificationPreferencesError = 'No pudimos cargar las preferencias de notificación. Podés seguir usando la agenda.';
+      notificationPreferencesLoaded = false;
+      return;
+    }
+    reminderFourDays = data?.reminder_4_days_enabled ?? true;
+    reminderOneDay = data?.reminder_1_day_enabled ?? true;
+    notificationPreferencesError = '';
+    notificationPreferencesLoaded = true;
+  }
+
+  async function saveNotificationPreferences() {
+    if (!supabase || !session || notificationSaving) return;
+    notificationSaving = true;
+    notificationPreferencesError = '';
+    try {
+      const { data: existing, error: lookupError } = await supabase
+        .from('notification_preferences')
+        .select('id')
+        .eq('owner_user_id', session.user.id)
+        .is('family_member_id', null)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+      const values = {
+        owner_user_id: session.user.id,
+        family_member_id: null,
+        reminder_4_days_enabled: reminderFourDays,
+        reminder_1_day_enabled: reminderOneDay
+      };
+      const result = existing?.id
+        ? await supabase.from('notification_preferences').update(values).eq('id', existing.id)
+        : await supabase.from('notification_preferences').insert(values);
+      if (result.error) throw result.error;
+      notificationPreferencesLoaded = true;
+      notify('Guardamos tus preferencias de recordatorios.', 'success');
+    } catch {
+      notificationPreferencesError = 'No pudimos guardar los cambios. Revisá tu conexión e intentá nuevamente.';
+      notify(notificationPreferencesError, 'error');
+    } finally {
+      notificationSaving = false;
+    }
+  }
+
+  async function requestNotificationPermission() {
+    if (!('Notification' in window)) {
+      notificationPermission = 'denied';
+      notify('Este navegador no permite notificaciones.', 'info');
+      return;
+    }
+    notificationPermission = await Notification.requestPermission();
+    if (notificationPermission === 'granted') {
+      notify('El navegador autorizó las notificaciones. La activación de los avisos automáticos requiere completar el registro seguro del dispositivo.', 'info');
+    } else {
+      notify('No se habilitaron las notificaciones. Podés cambiar este permiso desde la configuración del navegador.', 'info');
+    }
+  }
 
   function applyTheme(nextTheme: Theme) {
     theme = nextTheme;
@@ -186,6 +266,11 @@
     let savedTheme: string | null = null;
     try {
       savedTheme = localStorage.getItem('calendia-theme');
+      const savedZoom = localStorage.getItem('calendia-zoom');
+      if (savedZoom === '100' || savedZoom === '110' || savedZoom === '125' || savedZoom === '150') {
+        applyZoom(savedZoom);
+      }
+      notificationPermission = 'Notification' in window ? Notification.permission : 'denied';
       const storedLastActivity = Number(localStorage.getItem('calendia-last-activity'));
       if (Number.isFinite(storedLastActivity) && storedLastActivity > 0) {
         lastActivityAt = storedLastActivity;
@@ -208,6 +293,7 @@
     void supabase.auth.getSession().then(({ data, error }) => {
       if (error || !data.session) return;
       session = data.session;
+      void loadNotificationPreferences();
       if (pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (isSessionExpired(keepSessionSignedIn, readLastActivity())) {
         void expireIdleSession();
@@ -218,6 +304,8 @@
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
+      if (nextSession) void loadNotificationPreferences();
+      else { notificationPreferencesLoaded = false; reminderFourDays = true; reminderOneDay = true; }
       if (nextSession && pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
@@ -1625,6 +1713,9 @@
     </a>
     <div class="header-actions">
       <span class="private-label"><span class="status-dot"></span>Tu espacio personal</span>
+      <button class="preferences-toggle" type="button" aria-label="Abrir preferencias" title="Preferencias" onclick={() => showPreferences = true}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 1 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3H3.7a1.8 1.8 0 1 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 1 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 1 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z"/></svg>
+      </button>
       <button class="theme-toggle" type="button" aria-label={theme === 'light' ? 'Activar tema oscuro' : 'Activar tema claro'} onclick={() => applyTheme(theme === 'light' ? 'dark' : 'light')}>
         {#if theme === 'light'}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.6 8.6 0 1 0 20.2 15.4Z" /></svg>
@@ -2058,6 +2149,46 @@
           <button class="text-button" type="button" onclick={signOut} disabled={busy || savingAppointment}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button>
         </div>
       </section>
+
+      {#if showPreferences}
+        <div class="modal-backdrop preferences-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showPreferences = false; }}>
+          <section class="appointment-modal preferences-modal" role="dialog" aria-modal="true" aria-labelledby="preferences-title">
+            <div class="modal-heading">
+              <div><p class="eyebrow">PERSONALIZÁ CALENDIA</p><h2 id="preferences-title">Preferencias</h2></div>
+              <button class="icon-button" type="button" aria-label="Cerrar preferencias" onclick={() => showPreferences = false}>×</button>
+            </div>
+            <section class="preference-group" aria-labelledby="zoom-title">
+              <div><h3 id="zoom-title">Tamaño de la aplicación</h3><p>Elegí el tamaño que te resulte más cómodo. Se aplica a toda la interfaz.</p></div>
+              <div class="zoom-options" role="group" aria-label="Nivel de zoom">
+                {#each ['100', '110', '125', '150'] as level}
+                  <button type="button" class:active={zoomLevel === level} aria-pressed={zoomLevel === level} onclick={() => applyZoom(level as ZoomLevel)}>{level}%</button>
+                {/each}
+              </div>
+            </section>
+            <section class="preference-group" aria-labelledby="reminders-title">
+              <div><h3 id="reminders-title">Recordatorios de turnos</h3><p>Elegí cuándo querés recibir avisos antes de cada turno.</p></div>
+              <label class="preference-switch"><span><strong>4 días antes</strong><small>Un primer aviso para organizarte.</small></span><input type="checkbox" bind:checked={reminderFourDays} /></label>
+              <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} /></label>
+            </section>
+            <section class="preference-group" aria-labelledby="push-title">
+              <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>El permiso se solicita al navegador y podés revocarlo cuando quieras.</p></div>
+              <div class="permission-status"><span>Permiso actual</span><strong>{notificationPermission === 'granted' ? 'Permitido' : notificationPermission === 'denied' ? 'Bloqueado en el navegador' : 'Todavía no solicitado'}</strong></div>
+              {#if notificationPermission !== 'granted'}
+                <button class="secondary-button" type="button" onclick={requestNotificationPermission} disabled={notificationPermission === 'denied'}>Permitir notificaciones</button>
+              {:else}
+                <p class="preference-note">El permiso está concedido. La entrega automática se activará cuando quede configurado el envío seguro del servidor.</p>
+              {/if}
+            </section>
+            {#if notificationPreferencesError}<p class="form-error" role="alert">{notificationPreferencesError}</p>{/if}
+            <div class="modal-actions">
+              <button class="secondary-button" type="button" onclick={() => showPreferences = false}>Cerrar</button>
+              {#if session}
+                <button class="primary-button" type="button" onclick={saveNotificationPreferences} disabled={notificationSaving}>{notificationSaving ? 'Guardando…' : 'Guardar preferencias'}</button>
+              {/if}
+            </div>
+          </section>
+        </div>
+      {/if}
 
       {#if confirmationRequest}
         <div class="modal-backdrop confirmation-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) settleConfirmation(false); }}>
