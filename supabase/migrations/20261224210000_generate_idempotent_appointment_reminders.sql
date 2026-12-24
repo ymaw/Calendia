@@ -127,7 +127,7 @@ begin
       ) at time zone appointment_row.time_zone as scheduled_for
     from reminder_offsets ro
   )
-  insert into public.appointment_reminders (
+  insert into public.appointment_reminders as existing (
     owner_user_id,
     appointment_id,
     appointment_version,
@@ -171,8 +171,8 @@ begin
         attempt_count = 0,
         last_error_code = null,
         sent_at = null
-    where public.appointment_reminders.status = 'cancelled'
-      and public.appointment_reminders.sent_at is null
+    where existing.status = 'cancelled'
+      and existing.sent_at is null
       and excluded.scheduled_for > pg_catalog.now();
 end;
 $$;
@@ -283,11 +283,36 @@ create trigger family_access_grants_refresh_reminders
   after insert or update or delete on public.family_access_grants
   for each row execute function private.refresh_reminders_after_family_preference_change();
 
+create or replace function private.refresh_reminders_after_family_member_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  appointment_id uuid;
+begin
+  for appointment_id in
+    select a.id
+    from public.appointments a
+    where a.owner_user_id = new.owner_user_id
+      and a.family_member_id = new.id
+      and a.status = 'scheduled'
+  loop
+    perform private.rebuild_appointment_reminders(new.owner_user_id, appointment_id);
+  end loop;
+  return new;
+end;
+$;
+
+revoke all on function private.refresh_reminders_after_family_member_change()
+  from public, anon, authenticated, service_role;
+
 create trigger family_members_refresh_reminders
   after update of is_active on public.family_members
   for each row
   when (old.is_active is distinct from new.is_active)
-  execute function private.refresh_reminders_after_family_preference_change();
+  execute function private.refresh_reminders_after_family_member_change();
 
 comment on function private.rebuild_appointment_reminders(uuid, uuid) is
   'Rebuilds pending reminder rows idempotently for the account owner and currently consented, active delegated recipients. Delivery must re-check access and consent.';
