@@ -847,7 +847,7 @@
         if (error) throw error;
         familyMembers = familyMembers.map((item) => item.id === member.id ? { ...item, is_active: false } : item);
         if (selectedInviteFamilyId === member.id) {
-          selectedInviteFamilyId = familyMembers.find((item) => item.is_active)?.id ?? '';
+          selectedInviteFamilyId = familyMembers.find((item) => item.is_active && item.owner_user_id === ownerUserId)?.id ?? '';
           familyAccessRecords = [];
           if (selectedInviteFamilyId) void loadFamilyAccess(selectedInviteFamilyId);
         }
@@ -865,7 +865,7 @@
         if (error) throw error;
         familyMembers = familyMembers.filter((item) => item.id !== member.id);
         if (selectedInviteFamilyId === member.id) {
-          selectedInviteFamilyId = familyMembers.find((item) => item.is_active)?.id ?? '';
+          selectedInviteFamilyId = familyMembers.find((item) => item.is_active && item.owner_user_id === ownerUserId)?.id ?? '';
           familyAccessRecords = [];
           if (selectedInviteFamilyId) void loadFamilyAccess(selectedInviteFamilyId);
         }
@@ -1040,6 +1040,11 @@
     // Nunca dejamos visible la agenda de una cuenta anterior mientras carga otra.
     if (appointmentsOwnerId !== ownerUserId) {
       appointments = [];
+      familyMembers = [];
+      myFamilyAccess = [];
+      familyAccessRecords = [];
+      selectedFamilyMemberId = '';
+      selectedInviteFamilyId = '';
       pendingConflicts = [];
       syncPendingCount = 0;
       syncConflictCount = 0;
@@ -1172,6 +1177,11 @@
       appointmentLoadSequence += 1;
       appointmentsOwnerId = null;
       appointments = [];
+      familyMembers = [];
+      myFamilyAccess = [];
+      familyAccessRecords = [];
+      selectedFamilyMemberId = '';
+      selectedInviteFamilyId = '';
       pendingConflicts = [];
       stateHistory = [];
       stateHistoryError = '';
