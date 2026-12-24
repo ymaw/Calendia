@@ -325,6 +325,49 @@ create trigger family_access_grants_refresh_reminders
   after insert or update or delete on public.family_access_grants
   for each row execute function private.refresh_reminders_after_family_preference_change();
 
+-- Ending delegated access also resets that relationship's consent. A later
+-- re-invitation therefore requires the recipient to opt in again.
+create or replace function private.disable_family_notification_consent_after_access_end()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  changed_owner_user_id uuid;
+  changed_family_member_id uuid;
+  changed_recipient_user_id uuid;
+begin
+  if tg_op = 'DELETE' then
+    changed_owner_user_id := old.owner_user_id;
+    changed_family_member_id := old.family_member_id;
+    changed_recipient_user_id := old.member_user_id;
+  elsif old.revoked_at is null and new.revoked_at is not null then
+    changed_owner_user_id := new.owner_user_id;
+    changed_family_member_id := new.family_member_id;
+    changed_recipient_user_id := new.member_user_id;
+  else
+    return new;
+  end if;
+
+  update public.family_notification_preferences
+     set push_enabled = false
+   where owner_user_id = changed_owner_user_id
+     and family_member_id = changed_family_member_id
+     and recipient_user_id = changed_recipient_user_id;
+
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$;
+
+revoke all on function private.disable_family_notification_consent_after_access_end()
+  from public, anon, authenticated, service_role;
+
+create trigger family_access_grants_disable_notification_consent
+  after update of revoked_at or delete on public.family_access_grants
+  for each row execute function private.disable_family_notification_consent_after_access_end();
+
 create or replace function private.refresh_reminders_after_family_member_change()
 returns trigger
 language plpgsql
