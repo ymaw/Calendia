@@ -332,7 +332,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   changed_owner_user_id uuid;
   changed_family_member_id uuid;
@@ -373,7 +373,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   appointment_id uuid;
 begin
