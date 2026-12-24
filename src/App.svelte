@@ -1703,10 +1703,10 @@
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={!canAppointment(item, 'can_update')} onclick={() => toggleLabelMenu(item.id, 'transport')}>
                         {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
-                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                      {#if canAppointment(item, 'can_update') && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
@@ -1715,26 +1715,30 @@
                       {/if}
                     </div>
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || item.owner_user_id !== session?.user.id} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || (!canAppointment(item, 'can_update') && !canAppointment(item, 'can_cancel'))} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
                         {appointmentStateLabel(item)}
                       </button>
-                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                      {#if (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel')) && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
                         <div class="label-menu" role="group" aria-label="Estado del turno">
                           {#if item.status === 'scheduled'}
-                            <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
-                            <button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>
-                            <button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>
-                          {:else if item.status === 'completed'}
+                            {#if canAppointment(item, 'can_update')}
+                              <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
+                              <button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>
+                            {/if}
+                            {#if canAppointment(item, 'can_cancel')}
+                              <button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>
+                            {/if}
+                          {:else if item.status === 'completed' && canAppointment(item, 'can_update')}
                             <button type="button" onclick={() => chooseAppointmentState(item, 'pending')}>Volver a pendiente</button>
                           {/if}
                         </div>
                       {/if}
                     </div>
                   </div>
-                  {#if item.status === 'scheduled' && item.owner_user_id === session?.user.id}
+                  {#if item.status === 'scheduled' && (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel'))}
                     <div class="appointment-actions">
-                      <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
-                      <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
+                      {#if canAppointment(item, 'can_update')}<button type="button" onclick={() => openEditAppointment(item)}>Editar</button>{/if}
+                      {#if canAppointment(item, 'can_cancel')}<button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>{/if}
                     </div>
                   {/if}
                 </article>
@@ -1752,7 +1756,7 @@
               {#each familyMembers as member (member.id)}
                 <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
                   <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
-                  <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · Compartido contigo' : ''}</small></span>
+                  <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · ' + familyPermissionSummary(member) : ''}</small></span>
                   <span class="family-member-chevron" aria-hidden="true">›</span>
                 </button>
               {/each}
@@ -1778,7 +1782,7 @@
                     {/if}
                   </div>
                 {:else}
-                  <p class="family-detail-empty">Esta persona compartió sus turnos con vos. Por ahora podés consultarlos desde la agenda; no se guardan sin conexión.</p>
+                  <p class="family-detail-empty">Esta persona compartió sus turnos con vos. Permisos: {familyPermissionSummary(selectedFamilyMember)}. Los turnos compartidos requieren conexión y no se guardan en este dispositivo.</p>
                 {/if}
                 {#if showFamilyManager && selectedFamilyMember.owner_user_id === session?.user.id}
                   <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(selectedFamilyMember)}>Eliminar familiar</button>
@@ -1800,7 +1804,7 @@
                   <p>La persona invitada necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
                   <label for="invite-family-member">Persona cuyos turnos vas a compartir</label>
                   <select id="invite-family-member" bind:value={selectedInviteFamilyId} onchange={() => { selectedFamilyMemberId = selectedInviteFamilyId; void loadFamilyAccess(selectedInviteFamilyId); }}>
-                    {#each familyMembers.filter((member) => member.is_active && member.owner_user_id === session?.user.id) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
+                    {#each familyMembers.filter((member) => canSelectAppointmentFamily(member)) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
                   </select>
                   <label for="invite-family-email">Correo electrónico de la persona invitada</label>
                   <input id="invite-family-email" type="email" bind:value={inviteEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
@@ -1923,10 +1927,10 @@
                     <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                     <div class="appointment-labels">
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={!canAppointment(item, 'can_update')} onclick={() => toggleLabelMenu(item.id, 'transport')}>
                         {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
-                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                      {#if canAppointment(item, 'can_update') && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
@@ -1935,28 +1939,32 @@
                       {/if}
                     </div>
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || item.owner_user_id !== session?.user.id} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || (!canAppointment(item, 'can_update') && !canAppointment(item, 'can_cancel'))} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
                         {appointmentStateLabel(item)}
                       </button>
-                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                      {#if (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel')) && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
                         <div class="label-menu" role="group" aria-label="Estado del turno">
                           {#if item.status === 'scheduled'}
-                            <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
-                            <button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>
-                            <button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>
-                          {:else if item.status === 'completed'}
+                            {#if canAppointment(item, 'can_update')}
+                              <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
+                              <button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>
+                            {/if}
+                            {#if canAppointment(item, 'can_cancel')}
+                              <button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>
+                            {/if}
+                          {:else if item.status === 'completed' && canAppointment(item, 'can_update')}
                             <button type="button" onclick={() => chooseAppointmentState(item, 'pending')}>Volver a pendiente</button>
                           {/if}
                         </div>
                       {/if}
                     </div>
                   </div>
-                  {#if item.status === 'scheduled' && item.owner_user_id === session?.user.id}
-                      <div class="appointment-actions">
-                        <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
-                        <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
-                      </div>
-                    {/if}
+                  {#if item.status === 'scheduled' && (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel'))}
+                    <div class="appointment-actions">
+                      {#if canAppointment(item, 'can_update')}<button type="button" onclick={() => openEditAppointment(item)}>Editar</button>{/if}
+                      {#if canAppointment(item, 'can_cancel')}<button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>{/if}
+                    </div>
+                  {/if}
                   </article>
                 {/each}
               </div>
@@ -2050,7 +2058,7 @@
               <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
               <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
               <label for="appointment-family">¿Para quién es el turno? <span>(opcional)</span></label>
-              <select id="appointment-family" bind:value={formFamilyMemberId}><option value="">Para mí</option>{#each familyMembers.filter((member) => member.is_active && member.owner_user_id === session?.user.id) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}</select>
+              <select id="appointment-family" bind:value={formFamilyMemberId}><option value="">Para mí</option>{#each familyMembers.filter((member) => canSelectAppointmentFamily(member)) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}</select>
               <label for="appointment-notes">Notas <span>(opcional)</span></label>
               <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
