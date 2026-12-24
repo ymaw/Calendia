@@ -168,6 +168,7 @@
       password = '';
       appointments = [];
       familyMembers = [];
+      myFamilyAccess = [];
       formFamilyMemberId = '';
       labelMenuAppointmentId = null;
       labelMenuKind = null;
@@ -424,6 +425,60 @@
   };
   type FamilyMember = { id: string; owner_user_id: string; display_name: string; relationship_label: string | null; is_active: boolean };
   let familyMembers = $state<FamilyMember[]>([]);
+  type MyFamilyAccess = {
+    owner_user_id: string;
+    family_member_id: string;
+    can_view: boolean;
+    can_create: boolean;
+    can_update: boolean;
+    can_cancel: boolean;
+  };
+  let myFamilyAccess = $state<MyFamilyAccess[]>([]);
+  type FamilyPermission = 'can_view' | 'can_create' | 'can_update' | 'can_cancel';
+  function hasFamilyPermission(ownerUserId: string, familyMemberId: string, permission: FamilyPermission): boolean {
+    if (ownerUserId === session?.user.id) return true;
+    return myFamilyAccess.some((grant) =>
+      grant.owner_user_id === ownerUserId &&
+      grant.family_member_id === familyMemberId &&
+      grant[permission]
+    );
+  }
+  function canAppointment(item: Appointment, permission: FamilyPermission): boolean {
+    if (item.owner_user_id === session?.user.id) return true;
+    return Boolean(item.family_member_id) &&
+      hasFamilyPermission(item.owner_user_id, item.family_member_id!, permission);
+  }
+  function canSelectAppointmentFamily(member: FamilyMember): boolean {
+    if (!member.is_active) return false;
+    const currentUserId = session?.user.id;
+    if (!currentUserId) return false;
+    if (!editingAppointmentId) {
+      return member.owner_user_id === currentUserId ||
+        hasFamilyPermission(member.owner_user_id, member.id, 'can_create');
+    }
+    const previous = appointments.find((item) => item.id === editingAppointmentId);
+    if (!previous) return member.owner_user_id === currentUserId;
+    if (previous.owner_user_id !== currentUserId) {
+      return member.owner_user_id === previous.owner_user_id &&
+        member.id === previous.family_member_id &&
+        hasFamilyPermission(member.owner_user_id, member.id, 'can_update');
+    }
+    return member.owner_user_id === currentUserId;
+  }
+  function familyPermissionSummary(member: FamilyMember): string {
+    if (member.owner_user_id === session?.user.id) return 'Tu familiar';
+    const grant = myFamilyAccess.find((item) =>
+      item.owner_user_id === member.owner_user_id && item.family_member_id === member.id
+    );
+    if (!grant) return 'Acceso compartido';
+    const permissions = [
+      grant.can_view ? 'Consultar' : '',
+      grant.can_create ? 'Crear' : '',
+      grant.can_update ? 'Modificar' : '',
+      grant.can_cancel ? 'Cancelar' : ''
+    ].filter(Boolean);
+    return permissions.length ? 'Compartido contigo · ' + permissions.join(', ') : 'Acceso compartido';
+  }
   let showFamilyManager = $state(false);
   let selectedFamilyMemberId = $state('');
   let newFamilyName = $state('');
@@ -498,8 +553,11 @@
       .select('id,owner_user_id,display_name,relationship_label,is_active')
       .eq('is_active', true).order('display_name', { ascending: true });
     if (error) throw error;
+    const { data: accessRows, error: accessError } = await supabase.rpc('list_my_family_access');
+    if (accessError) throw accessError;
     if (session?.user.id === ownerUserId) {
       familyMembers = (data ?? []) as FamilyMember[];
+      myFamilyAccess = (accessRows ?? []) as MyFamilyAccess[];
       const ownedActiveMembers = familyMembers.filter((member) =>
         member.owner_user_id === ownerUserId && member.is_active
       );
