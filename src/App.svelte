@@ -1426,16 +1426,26 @@
     patch: Partial<Pick<Appointment, 'status' | 'transport_status' | 'cancelled_at'>>
   ) {
     if (!supabase || !session || savingAppointment || item.status === 'cancelled') return;
+    if (!canAppointment(item, 'can_update')) {
+      agendaError = 'No tenés permiso para modificar este turno.';
+      return;
+    }
     savingAppointment = true;
     agendaError = '';
-    const ownerUserId = session.user.id;
+    const currentUserId = session.user.id;
+    const ownerUserId = item.owner_user_id;
+    const delegated = ownerUserId !== currentUserId;
     const updated: Appointment = { ...item, ...patch };
     try {
       if (!navigator.onLine) {
-        await persistAppointmentLocally(ownerUserId, updated, 'update', item.version,
-          () => session?.user.id === ownerUserId);
+        if (delegated) {
+          agendaError = 'Los turnos compartidos requieren conexión para verificar permisos y guardar cambios.';
+          return;
+        }
+        await persistAppointmentLocally(currentUserId, updated, 'update', item.version,
+          () => session?.user.id === currentUserId);
         appointments = appointments.map((entry) => entry.id === item.id ? updated : entry);
-        await refreshPendingCount(ownerUserId);
+        await refreshPendingCount(currentUserId);
         agendaNotice = 'Cambio guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
       } else {
         const { data, error } = await supabase.from('appointments')
@@ -1447,10 +1457,12 @@
           agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de modificarlo.';
           return;
         }
-        await withAccountLock(ownerUserId, 'storage', async () => {
-          if (session?.user.id !== ownerUserId) return;
-          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
-        });
+        if (!delegated) {
+          await withAccountLock(currentUserId, 'storage', async () => {
+            if (session?.user.id !== currentUserId) return;
+            await offlineAppointments.saveAppointment(currentUserId, data as Appointment);
+          });
+        }
         appointments = appointments.map((entry) => entry.id === item.id ? data as Appointment : entry);
         agendaNotice = patch.status === 'completed'
           ? 'Marcamos el turno como asistido.'
@@ -1482,6 +1494,10 @@
 
   async function cancelAppointment(item: Appointment) {
     if (!supabase || !session || busy || savingAppointment || item.status !== 'scheduled') return;
+    if (!canAppointment(item, 'can_cancel')) {
+      agendaError = 'No tenés permiso para cancelar este turno.';
+      return;
+    }
     if (!(await requestConfirmation({
       title: 'Cancelar turno',
       message: '¿Querés cancelar este turno? Esta acción quedará registrada en el historial.',
@@ -1489,27 +1505,30 @@
       destructive: true
     }))) return;
     savingAppointment = true;
+    agendaError = '';
+    const currentUserId = session.user.id;
+    const ownerUserId = item.owner_user_id;
+    const delegated = ownerUserId !== currentUserId;
+    const cancelled = {
+      ...item,
+      status: 'cancelled' as const,
+      cancelled_at: new Date().toISOString()
+    };
+
     try {
-  agendaError = '';
-      const ownerUserId = session.user.id;
-      const cancelled = {
-        ...item,
-        status: 'cancelled' as const,
-        cancelled_at: new Date().toISOString()
-      };
-  
       if (!navigator.onLine) {
-        try {
-          await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version, () => session?.user.id === ownerUserId);
-          appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
-          syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
-          agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
-        } catch {
-          agendaError = 'No pudimos guardar la cancelación en este dispositivo.';
+        if (delegated) {
+          agendaError = 'Los turnos compartidos requieren conexión para verificar permisos y cancelar el turno.';
+          return;
         }
+        await persistAppointmentLocally(currentUserId, cancelled, 'cancel', item.version,
+          () => session?.user.id === currentUserId);
+        appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
+        syncPendingCount = (await offlineAppointments.listPending(currentUserId)).length;
+        agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
         return;
       }
-  
+
       const { data, error } = await supabase
         .from('appointments')
         .update({ status: 'cancelled', cancelled_at: cancelled.cancelled_at })
@@ -1518,29 +1537,30 @@
         .eq('version', item.version)
         .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
         .maybeSingle();
-  
+
       if (error) {
         const networkFailure = !navigator.onLine ||
           (error instanceof Error && /fetch|network|failed to fetch|load failed/i.test(error.message));
-        if (networkFailure) {
-          try {
-            await persistAppointmentLocally(ownerUserId, cancelled, 'cancel', item.version, () => session?.user.id === ownerUserId);
-            appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
-            syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
-            agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
-          } catch {
-            agendaError = 'No pudimos guardar la cancelación en este dispositivo.';
-          }
+        if (networkFailure && !delegated) {
+          await persistAppointmentLocally(currentUserId, cancelled, 'cancel', item.version,
+            () => session?.user.id === currentUserId);
+          appointments = appointments.map((entry) => entry.id === item.id ? cancelled : entry);
+          syncPendingCount = (await offlineAppointments.listPending(currentUserId)).length;
+          agendaNotice = 'Cancelación guardada en este dispositivo. Se sincronizará cuando vuelva la conexión.';
         } else {
-          agendaError = 'No pudimos cancelar el turno. Intentá nuevamente.';
+          agendaError = delegated
+            ? 'No pudimos verificar el acceso compartido. Conectate a internet e intentá nuevamente.'
+            : 'No pudimos cancelar el turno. Intentá nuevamente.';
         }
       } else if (!data) {
         agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de cancelarlo.';
       } else {
-        await withAccountLock(ownerUserId, 'storage', async () => {
-          if (session?.user.id !== ownerUserId) return;
-          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
-        });
+        if (!delegated) {
+          await withAccountLock(currentUserId, 'storage', async () => {
+            if (session?.user.id !== currentUserId) return;
+            await offlineAppointments.saveAppointment(currentUserId, data as Appointment);
+          });
+        }
         agendaNotice = 'El turno quedó cancelado.';
         await loadAppointments();
       }
@@ -1548,6 +1568,7 @@
       savingAppointment = false;
     }
   }
+
   const currentYear = new Date().getFullYear();
 </script>
 
