@@ -16,6 +16,19 @@ create unique index appointment_reminders_schedule_unique
     (coalesce(family_member_id, '00000000-0000-0000-0000-000000000000'::uuid))
   );
 
+-- Efficiently fetch due reminders in their non-mixable recipient/origin groups.
+drop index if exists public.appointment_reminders_recipient_group_idx;
+create index appointment_reminders_recipient_group_origin_idx
+  on public.appointment_reminders (
+    recipient_user_id,
+    notification_date,
+    recipient_kind,
+    owner_user_id,
+    family_member_id,
+    scheduled_for
+  )
+  where status in ('pending', 'processing');
+
 create or replace function private.rebuild_appointment_reminders(
   p_owner_user_id uuid,
   p_appointment_id uuid
