@@ -1579,7 +1579,7 @@
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
                         {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
                       {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
@@ -1811,7 +1811,7 @@
                       {/if}
                     </div>
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || item.owner_user_id !== session?.user.id} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
                         {appointmentStateLabel(item)}
                       </button>
                       {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
