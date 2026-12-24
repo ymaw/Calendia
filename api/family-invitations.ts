@@ -119,6 +119,12 @@ export default async function handler(req: any, res: any) {
     });
     if (!invitationResponse.ok) {
       const details = await invitationResponse.text();
+      if (details.includes('PGRST202') ||
+          details.toLowerCase().includes('could not find the function public.create_family_invitation')) {
+        return json(res, 503, {
+          error: 'El acceso familiar todavía no está habilitado en la base de datos. No se envió la invitación.'
+        });
+      }
       if (details.includes('family invitation rate limit exceeded')) {
         return json(res, 429, { error: 'Alcanzaste el límite de invitaciones por ahora. Volvé a intentarlo más tarde.' });
       }
