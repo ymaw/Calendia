@@ -422,7 +422,7 @@
     to_value: string | null;
     created_at: string;
   };
-  type FamilyMember = { id: string; display_name: string; relationship_label: string | null; is_active: boolean };
+  type FamilyMember = { id: string; owner_user_id: string; display_name: string; relationship_label: string | null; is_active: boolean };
   let familyMembers = $state<FamilyMember[]>([]);
   let showFamilyManager = $state(false);
   let selectedFamilyMemberId = $state('');
@@ -495,15 +495,21 @@
   async function loadFamilyMembers(ownerUserId: string) {
     if (!supabase) return;
     const { data, error } = await supabase.from('family_members')
-      .select('id,display_name,relationship_label,is_active')
-      .eq('owner_user_id', ownerUserId).eq('is_active', true).order('display_name', { ascending: true });
+      .select('id,owner_user_id,display_name,relationship_label,is_active')
+      .eq('is_active', true).order('display_name', { ascending: true });
     if (error) throw error;
     if (session?.user.id === ownerUserId) {
       familyMembers = (data ?? []) as FamilyMember[];
-      if (!familyMembers.some((member) => member.id === selectedInviteFamilyId && member.is_active)) {
-        selectedInviteFamilyId = familyMembers.find((member) => member.is_active)?.id ?? '';
+      const ownedActiveMembers = familyMembers.filter((member) =>
+        member.owner_user_id === ownerUserId && member.is_active
+      );
+      if (!ownedActiveMembers.some((member) => member.id === selectedInviteFamilyId)) {
+        selectedInviteFamilyId = ownedActiveMembers[0]?.id ?? '';
         familyAccessRecords = [];
         if (selectedInviteFamilyId) void loadFamilyAccess(selectedInviteFamilyId);
+      }
+      if (selectedFamilyMemberId && !familyMembers.some((member) => member.id === selectedFamilyMemberId)) {
+        selectedFamilyMemberId = '';
       }
     }
   }
@@ -511,6 +517,10 @@
   async function loadFamilyAccess(familyMemberId: string) {
     const ownerUserId = session?.user.id;
     if (!supabase || !ownerUserId || !familyMemberId) {
+      familyAccessRecords = [];
+      return;
+    }
+    if (!familyMembers.some((member) => member.id === familyMemberId && member.owner_user_id === ownerUserId)) {
       familyAccessRecords = [];
       return;
     }
@@ -744,7 +754,7 @@
     try {
       const { data, error } = await supabase.from('family_members')
         .insert({ owner_user_id: ownerUserId, display_name: displayName })
-        .select('id,display_name,relationship_label,is_active').single();
+        .select('id,owner_user_id,display_name,relationship_label,is_active').single();
       if (error) throw error;
       familyMembers = [...familyMembers, data as FamilyMember].sort((a, b) => a.display_name.localeCompare(b.display_name, 'es'));
       selectedInviteFamilyId = (data as FamilyMember).id;
@@ -1032,8 +1042,7 @@
         const { data, error } = await supabase
           .from('appointments')
           .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
-          .eq('owner_user_id', ownerUserId)
-          .order('starts_at', { ascending: true })
+            .order('starts_at', { ascending: true })
           .order('id', { ascending: true })
           .range(from, from + pageSize - 1);
 
@@ -1048,16 +1057,21 @@
       pendingConflicts = pendingOperations.filter((operation) => operation.status === 'conflict');
       syncConflictCount = pendingConflicts.length;
       const localPending = pendingOperations.map((operation) => operation.payload as Appointment);
-      // Sustituimos la caché completa del titular: elimina copias de turnos
-      // borrados remotamente y conserva las operaciones locales pendientes.
+      const ownedRows = rows.filter((row) => row.owner_user_id === ownerUserId);
+      const delegatedRows = rows.filter((row) => row.owner_user_id !== ownerUserId);
+      // Solo los turnos propios entran en IndexedDB y en la cola offline.
+      // Los compartidos permanecen online-only para evitar mezclar propietarios.
       await withAccountLock(ownerUserId, 'storage', async () => {
         if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
-        await offlineAppointments.reconcileAppointments(ownerUserId, rows, localPending);
+        await offlineAppointments.reconcileAppointments(ownerUserId, ownedRows, localPending);
       });
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
       const pendingIds = new Set(localPending.map((row) => row.id));
-      appointments = [...rows.filter((row) => !pendingIds.has(row.id)), ...localPending]
-        .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      appointments = [
+        ...delegatedRows,
+        ...ownedRows.filter((row) => !pendingIds.has(row.id)),
+        ...localPending
+      ].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
       syncPendingCount = pendingOperations.length;
 
       // El historial es de solo lectura y se consulta separado para no bloquear la agenda
@@ -1068,7 +1082,6 @@
         const { data: historyRows, error: historyError } = await supabase
           .from('appointment_state_history')
           .select('id,appointment_id,actor_user_id,field,from_value,to_value,created_at')
-          .eq('owner_user_id', ownerUserId)
           .order('created_at', { ascending: false })
           .limit(100);
         if (historyError) throw historyError;
@@ -1566,10 +1579,10 @@
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
                         {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
-                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
@@ -1578,10 +1591,10 @@
                       {/if}
                     </div>
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled'} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
+                      <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || item.owner_user_id !== session?.user.id} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
                         {appointmentStateLabel(item)}
                       </button>
-                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
                         <div class="label-menu" role="group" aria-label="Estado del turno">
                           {#if item.status === 'scheduled'}
                             <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
@@ -1594,7 +1607,7 @@
                       {/if}
                     </div>
                   </div>
-                  {#if item.status === 'scheduled'}
+                  {#if item.status === 'scheduled' && item.owner_user_id === session?.user.id}
                     <div class="appointment-actions">
                       <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
                       <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
@@ -1613,7 +1626,7 @@
           {:else}
             <div class="family-member-grid">
               {#each familyMembers as member (member.id)}
-                <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); }}>
+                <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
                   <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
                   <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}</small></span>
                   <span class="family-member-chevron" aria-hidden="true">›</span>
@@ -1639,7 +1652,7 @@
                     {/each}
                   {/if}
                 </div>
-                {#if showFamilyManager}
+                {#if showFamilyManager && selectedFamilyMember.owner_user_id === session?.user.id}
                   <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(selectedFamilyMember)}>Eliminar familiar</button>
                 {/if}
               </div>
@@ -1653,13 +1666,13 @@
                 <div class="family-add-row"><input id="family-name" bind:value={newFamilyName} maxlength="100" placeholder="Ej. María" required /><button class="primary-button" type="submit" disabled={familyBusy || !newFamilyName.trim()}>{familyBusy ? 'Guardando…' : 'Agregar'}</button></div>
               </form>
               {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
-              {#if familyMembers.some((member) => member.is_active)}
+              {#if familyMembers.some((member) => member.is_active && member.owner_user_id === session?.user.id)}
                 <form class="family-invite-form" onsubmit={sendFamilyInvitation}>
                   <h3>Compartir acceso con un familiar</h3>
                   <p>La persona invitada necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
                   <label for="invite-family-member">Persona cuyos turnos vas a compartir</label>
                   <select id="invite-family-member" bind:value={selectedInviteFamilyId} onchange={() => { selectedFamilyMemberId = selectedInviteFamilyId; void loadFamilyAccess(selectedInviteFamilyId); }}>
-                    {#each familyMembers.filter((member) => member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
+                    {#each familyMembers.filter((member) => member.is_active && member.owner_user_id === session?.user.id) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
                   </select>
                   <label for="invite-family-email">Correo electrónico de la persona invitada</label>
                   <input id="invite-family-email" type="email" bind:value={inviteEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
@@ -1909,7 +1922,7 @@
               <label for="appointment-location">Dirección o nombre de la clínica <span>(opcional)</span></label>
               <input id="appointment-location" bind:value={formLocation} maxlength="240" placeholder="Ej. Clínica Modelo o Av. Mitre 1234, Quilmes" />
               <label for="appointment-family">¿Para quién es el turno? <span>(opcional)</span></label>
-              <select id="appointment-family" bind:value={formFamilyMemberId}><option value="">Para mí</option>{#each familyMembers.filter((member) => member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}</select>
+              <select id="appointment-family" bind:value={formFamilyMemberId}><option value="">Para mí</option>{#each familyMembers.filter((member) => member.is_active && member.owner_user_id === session?.user.id) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}</select>
               <label for="appointment-notes">Notas <span>(opcional)</span></label>
               <textarea id="appointment-notes" bind:value={formNotes} maxlength="4000" rows="3" placeholder="Información que quieras recordar…"></textarea>
               {#if agendaError}<p class="modal-error" role="alert">{agendaError}</p>{/if}
