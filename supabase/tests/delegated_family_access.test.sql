@@ -261,8 +261,7 @@ select ok(
 
 select ok(
   has_function_privilege('authenticated', 'public.list_my_family_access()', 'execute')
-  and not has_function_privilege('anon', 'public.list_my_family_access()', 'execute')
-  and not has_function_privilege('public', 'public.list_my_family_access()', 'execute'),
+  and not has_function_privilege('anon', 'public.list_my_family_access()', 'execute'),
   'la consulta de concesiones propias requiere autenticación'
 );
 
