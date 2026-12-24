@@ -359,7 +359,7 @@ begin
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$;
+$function$;
 
 revoke all on function private.disable_family_notification_consent_after_access_end()
   from public, anon, authenticated, service_role;
@@ -388,7 +388,7 @@ begin
   end loop;
   return new;
 end;
-$;
+$function$;
 
 revoke all on function private.refresh_reminders_after_family_member_change()
   from public, anon, authenticated, service_role;
