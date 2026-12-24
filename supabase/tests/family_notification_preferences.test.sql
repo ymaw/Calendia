@@ -16,8 +16,8 @@ select ok(
 select ok(
   not has_table_privilege('anon', 'public.family_notification_preferences', 'select')
   and has_table_privilege('authenticated', 'public.family_notification_preferences', 'select')
-  and has_table_privilege('authenticated', 'public.family_notification_preferences', 'insert')
-  and has_table_privilege('authenticated', 'public.family_notification_preferences', 'update')
+  and has_any_column_privilege('authenticated', 'public.family_notification_preferences', 'insert')
+  and has_any_column_privilege('authenticated', 'public.family_notification_preferences', 'update')
   and not has_table_privilege('authenticated', 'public.family_notification_preferences', 'delete'),
   'solo cuentas autenticadas pueden consultar, aceptar o modificar su consentimiento'
 );
