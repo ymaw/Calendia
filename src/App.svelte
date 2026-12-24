@@ -157,13 +157,12 @@
     const recipientUserId = session.user.id;
     familyNotificationPreferencesLoading = true;
     familyNotificationPreferencesError = '';
-    familyNotificationPreferencesLoaded = false;
+   
     try {
       const delegatedMembers = delegatedNotificationMembers();
       if (delegatedMembers.length === 0) {
         familyNotificationPreferences = [];
         familyNotificationPreferencesAvailable = true;
-        familyNotificationPreferencesLoaded = true;
         return;
       }
       const { data, error } = await supabase
@@ -183,7 +182,6 @@
       familyNotificationPreferences = ((data ?? []) as FamilyNotificationPreference[])
         .filter((item) => allowedIds.has(item.family_member_id));
       familyNotificationPreferencesAvailable = true;
-      familyNotificationPreferencesLoaded = true;
     } catch {
       if (session?.user.id === recipientUserId) {
         familyNotificationPreferencesError = 'No pudimos cargar las preferencias de avisos familiares.';
@@ -460,7 +458,7 @@
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
       if (nextSession) void loadNotificationPreferences();
-      else { notificationPreferencesLoaded = false; reminderPushEnabled = false; reminderAdvanceEnabled = true; reminderAdvanceDays = '5'; reminderOneDay = true; familyNotificationPreferences = []; familyNotificationPreferencesLoaded = false; familyNotificationPreferencesAvailable = null; familyNotificationPreferencesError = ''; familyNotificationPreferencesLoading = false; familyNotificationSavingId = ''; }
+      else { notificationPreferencesLoaded = false; reminderPushEnabled = false; reminderAdvanceEnabled = true; reminderAdvanceDays = '5'; reminderOneDay = true; familyNotificationPreferences = []; familyNotificationPreferencesAvailable = null; familyNotificationPreferencesError = ''; familyNotificationPreferencesLoading = false; familyNotificationSavingId = ''; }
       if (nextSession && pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
@@ -691,7 +689,6 @@
   };
   let familyNotificationPreferences = $state<FamilyNotificationPreference[]>([]);
   let familyNotificationPreferencesLoading = $state(false);
-  let familyNotificationPreferencesLoaded = $state(false);
   let familyNotificationPreferencesAvailable = $state<boolean | null>(null);
   let familyNotificationPreferencesError = $state('');
   let familyNotificationSavingId = $state('');
