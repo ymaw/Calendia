@@ -2358,28 +2358,28 @@
                       <span><strong>Recibir avisos de sus turnos</strong><small>Es un consentimiento independiente para este familiar.</small></span>
                       <input type="checkbox"
                         checked={familyNotificationPreference(member.id).push_enabled}
-                        disabled={familyNotificationSavingId === member.id}
+                        disabled={familyNotificationSavingId !== ''}
                         onchange={(event) => void saveFamilyNotificationPreference(member.id, { push_enabled: event.currentTarget.checked })} />
                     </label>
                     <label class="preference-switch">
                       <span><strong>Recordatorio anticipado</strong><small>Configuralo según tu preferencia.</small></span>
                       <input type="checkbox"
                         checked={familyNotificationPreference(member.id).reminder_advance_enabled}
-                        disabled={!familyNotificationPreference(member.id).push_enabled || familyNotificationSavingId === member.id}
+                        disabled={!familyNotificationPreference(member.id).push_enabled || familyNotificationSavingId !== ''}
                         onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_advance_enabled: event.currentTarget.checked })} />
                     </label>
                     <label class="preference-day-field" for={'family-reminder-days-' + member.id}>
                       <span><strong>¿Cuántos días antes?</strong><small>Entre 1 y 30 días. Valor inicial: 5.</small></span>
                       <input id={'family-reminder-days-' + member.id} type="number" min="1" max="30" step="1"
                         value={familyNotificationPreference(member.id).reminder_advance_days}
-                        disabled={!familyNotificationPreference(member.id).push_enabled || !familyNotificationPreference(member.id).reminder_advance_enabled || familyNotificationSavingId === member.id}
+                        disabled={!familyNotificationPreference(member.id).push_enabled || !familyNotificationPreference(member.id).reminder_advance_enabled || familyNotificationSavingId !== ''}
                         onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_advance_days: Number(event.currentTarget.value) })} />
                     </label>
                     <label class="preference-switch">
                       <span><strong>1 día antes</strong><small>Un aviso adicional el día previo.</small></span>
                       <input type="checkbox"
                         checked={familyNotificationPreference(member.id).reminder_1_day_enabled}
-                        disabled={!familyNotificationPreference(member.id).push_enabled || familyNotificationSavingId === member.id}
+                        disabled={!familyNotificationPreference(member.id).push_enabled || familyNotificationSavingId !== ''}
                         onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_1_day_enabled: event.currentTarget.checked })} />
                     </label>
                     {#if familyNotificationSavingId === member.id}
