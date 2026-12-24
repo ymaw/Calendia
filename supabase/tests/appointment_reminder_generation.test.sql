@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(11);
 
 select ok(
   exists (
@@ -141,6 +141,19 @@ select ok(
       and p.proconfig @> array['search_path=""']
   ),
   'el cambio de estado de un perfil familiar utiliza una rutina separada y segura'
+);
+
+select ok(
+  position('old.starts_at is not distinct from new.starts_at' in pg_catalog.pg_get_functiondef(
+    'private.sync_appointment_reminders_after_change()'::regprocedure
+  )) > 0
+  and position('set appointment_version = new.version' in pg_catalog.pg_get_functiondef(
+    'private.sync_appointment_reminders_after_change()'::regprocedure
+  )) > 0
+  and position('idempotency_key = pg_catalog.format' in pg_catalog.pg_get_functiondef(
+    'private.sync_appointment_reminders_after_change()'::regprocedure
+  )) > 0,
+  'editar datos descriptivos no vuelve a programar avisos ni genera duplicados'
 );
 
 select * from finish();
