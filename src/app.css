@@ -1109,22 +1109,24 @@ dialog button,.modal-panel button { font:inherit; }
   .family-member-detail,.family-management-panel { padding:12px; }
 }
 
-/* Jerarquía tipográfica reforzada: la hora debe dominar claramente a a.m./p.m. */
+/* Hora compacta para que no invada el nombre del turno ni las etiquetas. */
 .appointment-time > strong > .appointment-time-clock {
-  font-size:3.6rem !important;
-  font-weight:950;
-  line-height:.94;
+  font-size:2.35rem !important;
+  font-weight:900;
+  line-height:.98;
+  letter-spacing:-.055em;
 }
 .appointment-time > strong > .appointment-time-period {
-  font-size:1.25rem !important;
-  font-weight:850;
+  font-size:.92rem !important;
+  font-weight:800;
   line-height:1;
+  letter-spacing:-.02em;
 }
 @media(max-width:540px) {
-  .appointment-time > strong > .appointment-time-clock { font-size:2.8rem !important; }
-  .appointment-time > strong > .appointment-time-period { font-size:1.05rem !important; }
+  .appointment-time > strong > .appointment-time-clock { font-size:1.85rem !important; }
+  .appointment-time > strong > .appointment-time-period { font-size:.78rem !important; }
 }
 @media(max-width:360px) {
-  .appointment-time > strong > .appointment-time-clock { font-size:2.45rem !important; }
-  .appointment-time > strong > .appointment-time-period { font-size:.98rem !important; }
+  .appointment-time > strong > .appointment-time-clock { font-size:1.68rem !important; }
+  .appointment-time > strong > .appointment-time-period { font-size:.72rem !important; }
 }
