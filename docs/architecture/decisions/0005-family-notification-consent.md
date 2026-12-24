@@ -1,6 +1,6 @@
 # ADR 0005: Consentimiento y preferencias de notificaciones familiares
 
-- Estado: Aprobada para implementación local; pendiente de validación.
+- Estado: Implementación local en curso; pendiente de CI, validación funcional y autorización para aplicar cambios remotos.
 - Fecha: 2026-12-24.
 - Alcance: recordatorios push de turnos compartidos mediante acceso familiar delegado.
 
@@ -58,3 +58,14 @@ Nunca se combinarán turnos propios y compartidos en una misma notificación. Va
 4. Implementar registro seguro de dispositivos y envío Web Push.
 5. Validar revocaciones, cancelaciones, reprogramaciones, duplicados y agrupación antes de habilitar envíos reales.
 6. Aplicar cambios remotos y activar el servicio solo con autorización explícita y después de validar la etapa correspondiente.
+
+## Implementación local incorporada en PR #12
+
+- La cuenta titular tiene un control explícito para activar o desactivar sus propios recordatorios (`notification_preferences.push_enabled`).
+- La cuenta delegada puede activar o desactivar el consentimiento por cada perfil compartido y configurar sus propios plazos. La interfaz no permite al titular activar ese consentimiento en nombre del delegado.
+- La tabla `family_notification_preferences` conserva el consentimiento desactivado por defecto y limita lectura/escritura al destinatario que mantiene acceso delegado de consulta.
+- La generación local de la cola es idempotente y separa destinatarios propios y delegados. Cada delegado recibe una fila independiente por turno, aunque existan otros destinatarios para el mismo perfil.
+- La cola guarda la fecha local del aviso y permite agrupar por destinatario, fecha y origen. El servicio de envío todavía debe consolidar las filas en una notificación por grupo.
+- Cambios de turno, preferencias, consentimiento, concesiones de acceso o estado activo del perfil reconstruyen la cola. Los avisos pendientes/en proceso anteriores se cancelan; los ya enviados no se repiten.
+- La hora programada de cada aviso se calcula conservando la hora local del turno en la fecha de recordatorio. Esta decisión debe confirmarse antes de implementar el envío real.
+- La migración de consentimiento familiar y la generación de recordatorios permanecen únicamente en el repositorio; no se aplicaron a Supabase remoto.
