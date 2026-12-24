@@ -251,6 +251,7 @@
 
   async function openPreferences() {
     showPreferences = true;
+    notificationPermission = 'Notification' in window ? Notification.permission : 'denied';
     if (!session) return;
     try {
       if (familyMembers.length === 0) await loadFamilyMembers(session.user.id);
@@ -266,11 +267,16 @@
       notify('Este navegador no permite notificaciones.', 'info');
       return;
     }
-    notificationPermission = await Notification.requestPermission();
-    if (notificationPermission === 'granted') {
-      notify('El navegador autorizó las notificaciones. La activación de los avisos automáticos requiere completar el registro seguro del dispositivo.', 'info');
-    } else {
-      notify('No se habilitaron las notificaciones. Podés cambiar este permiso desde la configuración del navegador.', 'info');
+    try {
+      notificationPermission = await Notification.requestPermission();
+      if (notificationPermission === 'granted') {
+        notify('El navegador autorizó las notificaciones. La activación de los avisos automáticos requiere completar el registro seguro del dispositivo.', 'info');
+      } else {
+        notify('No se habilitaron las notificaciones. Podés cambiar este permiso desde la configuración del navegador.', 'info');
+      }
+    } catch {
+      notificationPermission = Notification.permission;
+      notify('No pudimos solicitar el permiso de notificaciones. Revisá la configuración del navegador e intentá nuevamente.', 'error');
     }
   }
 
