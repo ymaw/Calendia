@@ -1,5 +1,5 @@
 -- Calendia: datos base de agenda, perfiles familiares y preferencias.
--- Esta migración se incorpora al repositorio; no se aplica a Supabase remoto.
+-- Aplicada en Supabase remoto como versión 20261221192048.
 begin;
 
 create schema if not exists private;
