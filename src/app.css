@@ -1215,3 +1215,29 @@ dialog button,.modal-panel button { font:inherit; }
   .preferences-modal { padding:18px; }
   .zoom-options { gap:6px; }
 }
+
+
+.family-notification-card {
+  display:grid; gap:10px; padding:13px;
+  border:1px solid var(--border); border-radius:13px;
+  background:var(--surface);
+}
+.family-notification-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+}
+.family-notification-heading strong { color:var(--ink); font-size:.92rem; }
+.family-notification-heading small { color:var(--muted); font-size:.7rem; text-align:right; }
+.family-notification-card .preference-switch,
+.family-notification-card .preference-day-field {
+  background:var(--surface);
+}
+.family-notification-card .preference-switch strong,
+.family-notification-card .preference-day-field strong { font-size:.82rem; }
+.family-notification-card .preference-switch small,
+.family-notification-card .preference-day-field small { font-size:.7rem; }
+.family-notification-card input:disabled { opacity:.5; cursor:not-allowed; }
+@media(max-width:540px) {
+  .family-notification-card { padding:10px; }
+  .family-notification-heading { align-items:flex-start; flex-direction:column; gap:3px; }
+  .family-notification-heading small { text-align:left; }
+}
