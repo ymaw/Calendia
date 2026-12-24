@@ -1205,6 +1205,11 @@ dialog button,.modal-panel button { font:inherit; }
 .permission-status { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:.8rem; }
 .permission-status strong { color:var(--ink); text-align:right; }
 .preference-note { padding:10px 12px; border-radius:10px; background:var(--brand-soft); }
+.preference-save-success {
+  margin:0; padding:11px 13px; border:1px solid color-mix(in srgb,#168B65 35%,var(--border));
+  border-radius:11px; background:color-mix(in srgb,#168B65 9%,var(--surface));
+  color:var(--ink); font-size:.82rem; font-weight:650; line-height:1.45;
+}
 @media(max-width:540px) {
   .preferences-toggle { width:40px; height:40px; }
   .preferences-modal { padding:18px; }
