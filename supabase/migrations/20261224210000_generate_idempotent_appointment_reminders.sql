@@ -42,6 +42,10 @@ declare
   appointment_row public.appointments%rowtype;
   local_start timestamp without time zone;
 begin
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_owner_user_id::text || ':' || p_appointment_id::text, 0)
+  );
+
   select a.*
     into appointment_row
     from public.appointments a
@@ -202,6 +206,31 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Appointment versions also change for edits to notes/title. Keep the pending
+  -- reminder tied to the latest row version without scheduling a duplicate push.
+  if tg_op = 'UPDATE'
+     and old.owner_user_id is not distinct from new.owner_user_id
+     and old.family_member_id is not distinct from new.family_member_id
+     and old.starts_at is not distinct from new.starts_at
+     and old.time_zone is not distinct from new.time_zone
+     and old.status is not distinct from new.status then
+    update public.appointment_reminders r
+       set appointment_version = new.version,
+           idempotency_key = pg_catalog.format(
+             'appointment:%s:v%s:offset:%s:recipient:%s:kind:%s:profile:%s',
+             new.id,
+             new.version,
+             r.reminder_offset_days,
+             r.recipient_user_id,
+             r.recipient_kind,
+             coalesce(r.family_member_id::text, 'account')
+           )
+     where r.owner_user_id = new.owner_user_id
+       and r.appointment_id = new.id
+       and r.status in ('pending', 'processing');
+    return new;
+  end if;
+
   perform private.rebuild_appointment_reminders(new.owner_user_id, new.id);
   return new;
 end;
