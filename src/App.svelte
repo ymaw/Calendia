@@ -122,6 +122,141 @@
     }
   }
 
+  function delegatedNotificationMembers(): FamilyMember[] {
+    const currentUserId = session?.user.id;
+    if (!currentUserId) return [];
+    return familyMembers.filter((member) =>
+      member.owner_user_id !== currentUserId &&
+      member.is_active &&
+      myFamilyAccess.some((grant) =>
+        grant.owner_user_id === member.owner_user_id &&
+        grant.family_member_id === member.id &&
+        grant.can_view
+      )
+    );
+  }
+
+  function familyNotificationPreference(familyMemberId: string): FamilyNotificationPreference {
+    return familyNotificationPreferences.find((item) => item.family_member_id === familyMemberId) ?? {
+      id: null,
+      owner_user_id: familyMembers.find((member) => member.id === familyMemberId)?.owner_user_id ?? '',
+      family_member_id: familyMemberId,
+      recipient_user_id: session?.user.id ?? '',
+      push_enabled: false,
+      reminder_advance_enabled: true,
+      reminder_advance_days: 5,
+      reminder_1_day_enabled: true
+    };
+  }
+
+  async function loadFamilyNotificationPreferences() {
+    if (!supabase || !session) return;
+    const recipientUserId = session.user.id;
+    familyNotificationPreferencesLoading = true;
+    familyNotificationPreferencesError = '';
+    familyNotificationPreferencesLoaded = false;
+    try {
+      const delegatedMembers = delegatedNotificationMembers();
+      if (delegatedMembers.length === 0) {
+        familyNotificationPreferences = [];
+        familyNotificationPreferencesAvailable = true;
+        familyNotificationPreferencesLoaded = true;
+        return;
+      }
+      const { data, error } = await supabase
+        .from('family_notification_preferences')
+        .select('id, owner_user_id, family_member_id, recipient_user_id, push_enabled, reminder_advance_enabled, reminder_advance_days, reminder_1_day_enabled')
+        .eq('recipient_user_id', recipientUserId);
+      if (error) {
+        if (session?.user.id === recipientUserId) {
+          familyNotificationPreferencesAvailable = false;
+          familyNotificationPreferences = [];
+          familyNotificationPreferencesError = 'La configuración de avisos para familiares todavía no está habilitada en la base de datos de este entorno.';
+        }
+        return;
+      }
+      if (session?.user.id !== recipientUserId) return;
+      const allowedIds = new Set(delegatedMembers.map((member) => member.id));
+      familyNotificationPreferences = ((data ?? []) as FamilyNotificationPreference[])
+        .filter((item) => allowedIds.has(item.family_member_id));
+      familyNotificationPreferencesAvailable = true;
+      familyNotificationPreferencesLoaded = true;
+    } catch {
+      if (session?.user.id === recipientUserId) {
+        familyNotificationPreferencesError = 'No pudimos cargar las preferencias de avisos familiares.';
+      }
+    } finally {
+      familyNotificationPreferencesLoading = false;
+    }
+  }
+
+  async function saveFamilyNotificationPreference(
+    familyMemberId: string,
+    changes: Partial<Pick<FamilyNotificationPreference, 'push_enabled' | 'reminder_advance_enabled' | 'reminder_advance_days' | 'reminder_1_day_enabled'>>
+  ) {
+    if (!supabase || !session || familyNotificationSavingId) return;
+    const recipientUserId = session.user.id;
+    const member = delegatedNotificationMembers().find((item) => item.id === familyMemberId);
+    if (!member) {
+      familyNotificationPreferencesError = 'Ya no tenés acceso a los turnos de este familiar. Actualizá la agenda.';
+      return;
+    }
+    const current = familyNotificationPreference(familyMemberId);
+    const next = { ...current, ...changes };
+    if (!Number.isInteger(next.reminder_advance_days) || next.reminder_advance_days < 1 || next.reminder_advance_days > 30) {
+      familyNotificationPreferencesError = 'Elegí entre 1 y 30 días para el recordatorio anticipado.';
+      return;
+    }
+    familyNotificationSavingId = familyMemberId;
+    familyNotificationPreferencesError = '';
+    try {
+      const values = {
+        push_enabled: next.push_enabled,
+        reminder_advance_enabled: next.reminder_advance_enabled,
+        reminder_advance_days: next.reminder_advance_days,
+        reminder_1_day_enabled: next.reminder_1_day_enabled
+      };
+      const result = current.id
+        ? await supabase.from('family_notification_preferences')
+            .update(values)
+            .eq('id', current.id)
+            .select('id, owner_user_id, family_member_id, recipient_user_id, push_enabled, reminder_advance_enabled, reminder_advance_days, reminder_1_day_enabled')
+            .maybeSingle()
+        : await supabase.from('family_notification_preferences')
+            .insert({
+              owner_user_id: member.owner_user_id,
+              family_member_id: member.id,
+              recipient_user_id: recipientUserId,
+              ...values
+            })
+            .select('id, owner_user_id, family_member_id, recipient_user_id, push_enabled, reminder_advance_enabled, reminder_advance_days, reminder_1_day_enabled')
+            .maybeSingle();
+      if (result.error || !result.data) throw result.error ?? new Error('No se pudo guardar el consentimiento.');
+      if (session?.user.id !== recipientUserId) return;
+      const saved = result.data as FamilyNotificationPreference;
+      familyNotificationPreferences = [
+        ...familyNotificationPreferences.filter((item) => item.family_member_id !== familyMemberId),
+        saved
+      ];
+      notificationSaveFeedback = 'Se guardaron las preferencias de avisos familiares.';
+    } catch {
+      familyNotificationPreferencesError = 'No pudimos guardar estos cambios. Revisá tu conexión y volvé a intentarlo.';
+    } finally {
+      familyNotificationSavingId = '';
+    }
+  }
+
+  async function openPreferences() {
+    showPreferences = true;
+    if (!session) return;
+    try {
+      if (familyMembers.length === 0) await loadFamilyMembers(session.user.id);
+    } catch {
+      familyNotificationPreferencesError = 'No pudimos consultar los perfiles familiares compartidos.';
+    }
+    await Promise.all([loadNotificationPreferences(), loadFamilyNotificationPreferences()]);
+  }
+
   async function requestNotificationPermission() {
     if (!('Notification' in window)) {
       notificationPermission = 'denied';
@@ -535,6 +670,23 @@
   };
   type FamilyMember = { id: string; owner_user_id: string; display_name: string; relationship_label: string | null; is_active: boolean };
   let familyMembers = $state<FamilyMember[]>([]);
+  type FamilyNotificationPreference = {
+    id: string | null;
+    owner_user_id: string;
+    family_member_id: string;
+    recipient_user_id: string;
+    push_enabled: boolean;
+    reminder_advance_enabled: boolean;
+    reminder_advance_days: number;
+    reminder_1_day_enabled: boolean;
+  };
+  let familyNotificationPreferences = $state<FamilyNotificationPreference[]>([]);
+  let familyNotificationPreferencesLoading = $state(false);
+  let familyNotificationPreferencesLoaded = $state(false);
+  let familyNotificationPreferencesAvailable = $state<boolean | null>(null);
+  let familyNotificationPreferencesError = $state('');
+  let familyNotificationSavingId = $state('');
+
   type MyFamilyAccess = {
     owner_user_id: string;
     family_member_id: string;
@@ -1724,7 +1876,7 @@
     </a>
     <div class="header-actions">
       <span class="private-label"><span class="status-dot"></span>Tu espacio personal</span>
-      <button class="preferences-toggle" type="button" aria-label="Abrir preferencias" title="Preferencias" onclick={() => showPreferences = true}>
+      <button class="preferences-toggle" type="button" aria-label="Abrir preferencias" title="Preferencias" onclick={openPreferences}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 1 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3H3.7a1.8 1.8 0 1 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 1 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 1 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z"/></svg>
       </button>
       <button class="theme-toggle" type="button" aria-label={theme === 'light' ? 'Activar tema oscuro' : 'Activar tema claro'} onclick={() => applyTheme(theme === 'light' ? 'dark' : 'light')}>
@@ -2183,6 +2335,60 @@
               <label class="preference-switch"><span><strong>Recordatorio anticipado</strong><small>Activá o desactivá el aviso previo.</small></span><input type="checkbox" bind:checked={reminderAdvanceEnabled} onchange={() => notificationSaveFeedback = ''} /></label>
               <label class="preference-day-field" for="reminder-advance-days"><span><strong>¿Cuántos días antes?</strong><small>Podés elegir entre 1 y 30 días. El valor inicial es 5.</small></span><input id="reminder-advance-days" type="number" min="1" max="30" step="1" bind:value={reminderAdvanceDays} oninput={() => notificationSaveFeedback = ''} disabled={!reminderAdvanceEnabled} /></label>
               <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} onchange={() => notificationSaveFeedback = ''} /></label>
+            </section>
+            <section class="preference-group" aria-labelledby="family-notification-title">
+              <div>
+                <h3 id="family-notification-title">Avisos de turnos compartidos</h3>
+                <p>Como persona con acceso delegado, podés aceptar o rechazar por separado los recordatorios de cada perfil familiar. El titular no puede activar este consentimiento por vos.</p>
+              </div>
+              {#if familyNotificationPreferencesLoading}
+                <p class="preference-note" role="status">Cargando preferencias familiares…</p>
+              {:else if delegatedNotificationMembers().length === 0}
+                <p class="preference-note">Todavía no tenés perfiles familiares compartidos con permiso para consultar turnos.</p>
+              {:else if familyNotificationPreferencesAvailable === false}
+                <p class="preference-note" role="status">{familyNotificationPreferencesError || 'La configuración de avisos familiares todavía no está disponible.'}</p>
+              {:else}
+                {#each delegatedNotificationMembers() as member (member.id)}
+                  <div class="family-notification-card">
+                    <div class="family-notification-heading">
+                      <strong>{member.display_name}</strong>
+                      <small>{familyNotificationPreference(member.id).push_enabled ? 'Consentimiento activado' : 'Consentimiento desactivado'}</small>
+                    </div>
+                    <label class="preference-switch">
+                      <span><strong>Recibir avisos de sus turnos</strong><small>Es un consentimiento independiente para este familiar.</small></span>
+                      <input type="checkbox"
+                        checked={familyNotificationPreference(member.id).push_enabled}
+                        disabled={familyNotificationSavingId === member.id}
+                        onchange={(event) => void saveFamilyNotificationPreference(member.id, { push_enabled: event.currentTarget.checked })} />
+                    </label>
+                    <label class="preference-switch">
+                      <span><strong>Recordatorio anticipado</strong><small>Configuralo según tu preferencia.</small></span>
+                      <input type="checkbox"
+                        checked={familyNotificationPreference(member.id).reminder_advance_enabled}
+                        disabled={!familyNotificationPreference(member.id).push_enabled || familyNotificationSavingId === member.id}
+                        onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_advance_enabled: event.currentTarget.checked })} />
+                    </label>
+                    <label class="preference-day-field" for={'family-reminder-days-' + member.id}>
+                      <span><strong>¿Cuántos días antes?</strong><small>Entre 1 y 30 días. Valor inicial: 5.</small></span>
+                      <input id={'family-reminder-days-' + member.id} type="number" min="1" max="30" step="1"
+                        value={familyNotificationPreference(member.id).reminder_advance_days}
+                        disabled={!familyNotificationPreference(member.id).push_enabled || !familyNotificationPreference(member.id).reminder_advance_enabled || familyNotificationSavingId === member.id}
+                        onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_advance_days: Number(event.currentTarget.value) })} />
+                    </label>
+                    <label class="preference-switch">
+                      <span><strong>1 día antes</strong><small>Un aviso adicional el día previo.</small></span>
+                      <input type="checkbox"
+                        checked={familyNotificationPreference(member.id).reminder_1_day_enabled}
+                        disabled={!familyNotificationPreference(member.id).push_enabled || familyNotificationSavingId === member.id}
+                        onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_1_day_enabled: event.currentTarget.checked })} />
+                    </label>
+                    {#if familyNotificationSavingId === member.id}
+                      <small class="preference-loaded" role="status">Guardando cambios…</small>
+                    {/if}
+                  </div>
+                {/each}
+                <p class="preference-note">Los turnos propios y los compartidos se notificarán por separado. Estos avisos no se enviarán hasta que Calendia tenga habilitado el servicio seguro de notificaciones.</p>
+              {/if}
             </section>
             <section class="preference-group" aria-labelledby="push-title">
               <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>El permiso se solicita al navegador y podés revocarlo cuando quieras.</p></div>
