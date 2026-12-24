@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(9);
 
 select ok(
   exists (
@@ -86,6 +86,21 @@ select ok(
       and with_check like '%has_family_permission%'
   ),
   'solo el destinatario con acceso delegado activo puede consultar o crear su consentimiento'
+);
+
+select ok(
+  exists (
+    select 1 from pg_catalog.pg_policies
+    where schemaname = 'public'
+      and tablename = 'family_notification_preferences'
+      and policyname = 'family_notification_preferences_update_recipient'
+      and cmd = 'UPDATE'
+      and qual like '%recipient_user_id%'
+      and qual like '%has_family_permission%'
+      and with_check like '%recipient_user_id%'
+      and with_check like '%has_family_permission%'
+  ),
+  'la actualización exige que el destinatario conserve el acceso delegado activo'
 );
 
 select ok(
