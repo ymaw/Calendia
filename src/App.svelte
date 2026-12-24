@@ -2315,7 +2315,7 @@
 
       {#if showPreferences}
         <div class="modal-backdrop preferences-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) showPreferences = false; }}>
-          <section class="appointment-modal preferences-modal" role="dialog" aria-modal="true" aria-labelledby="preferences-title">
+          <div class="appointment-modal preferences-modal" role="dialog" aria-modal="true" aria-labelledby="preferences-title">
             <div class="modal-heading">
               <div><p class="eyebrow">PERSONALIZÁ CALENDIA</p><h2 id="preferences-title">Preferencias</h2></div>
               <button class="icon-button" type="button" aria-label="Cerrar preferencias" onclick={() => showPreferences = false}>×</button>
@@ -2410,7 +2410,7 @@
                 <button class="primary-button" type="button" onclick={saveNotificationPreferences} disabled={notificationSaving}>{notificationSaving ? 'Guardando…' : 'Guardar preferencias'}</button>
               {/if}
             </div>
-          </section>
+          </div>
         </div>
       {/if}
 
