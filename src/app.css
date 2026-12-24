@@ -1189,6 +1189,19 @@ dialog button,.modal-panel button { font:inherit; }
 .preference-switch strong { color:var(--ink); font-size:.86rem; }
 .preference-switch small { color:var(--muted); font-size:.73rem; }
 .preference-switch input { width:22px; height:22px; flex:0 0 auto; accent-color:var(--brand); }
+.preference-day-field {
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  min-height:58px; padding:10px 12px; border:1px solid var(--border);
+  border-radius:12px; background:var(--surface);
+}
+.preference-day-field span { display:grid; gap:3px; }
+.preference-day-field strong { color:var(--ink); font-size:.86rem; }
+.preference-day-field small { color:var(--muted); font-size:.73rem; }
+.preference-day-field input {
+  width:84px; min-height:40px; padding:6px 8px; border:1px solid var(--border);
+  border-radius:9px; background:var(--surface); color:var(--ink); font:inherit; text-align:center;
+}
+.preference-day-field input:disabled { opacity:.5; cursor:not-allowed; }
 .permission-status { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:.8rem; }
 .permission-status strong { color:var(--ink); text-align:right; }
 .preference-note { padding:10px 12px; border-radius:10px; background:var(--brand-soft); }
