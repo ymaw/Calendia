@@ -1209,13 +1209,17 @@
   }
 
   function openEditAppointment(item: Appointment, reschedule = false) {
+    if (!canAppointment(item, 'can_update')) {
+      agendaError = 'No tenés permiso para modificar este turno.';
+      return;
+    }
     editingAppointmentId = item.id;
     isReschedulingAppointment = reschedule;
     formTitle = item.title;
     formCategory = item.category ?? '';
     const start = new Date(item.starts_at);
     setAppointmentDate(toDateInput(start));
-    formTime = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+    formTime = String(start.getHours()).padStart(2, '0') + ':' + String(start.getMinutes()).padStart(2, '0');
     showTimePicker = false;
     formLocation = item.location ?? '';
     formNotes = item.notes ?? '';
@@ -1235,21 +1239,52 @@
       agendaError = 'Ingresá una hora válida en formato HH:MM o elegila en el selector.';
       return;
     }
-    const localStart = new Date(`${formDate}T${formTime}:00`);
+    const localStart = new Date(formDate + 'T' + formTime + ':00');
     if (!formTitle.trim() || Number.isNaN(localStart.getTime()) || localStart.getTime() < Date.now() - 60_000) {
       agendaError = 'Completá el motivo y elegí una fecha y hora válida, posterior al momento actual.';
       return;
     }
 
-    savingAppointment = true;
-    agendaError = '';
-    const ownerUserId = session.user.id;
+    const currentUserId = session.user.id;
     const previous = editingAppointmentId
       ? appointments.find((item) => item.id === editingAppointmentId)
       : null;
+    if (editingAppointmentId && !previous) {
+      agendaError = 'No encontramos el turno que querés modificar. Actualizá la agenda e intentá nuevamente.';
+      return;
+    }
+    const selectedMember = formFamilyMemberId
+      ? familyMembers.find((member) => member.id === formFamilyMemberId && member.is_active)
+      : null;
+    const appointmentOwnerId = previous?.owner_user_id ?? selectedMember?.owner_user_id ?? currentUserId;
+    const targetFamilyMemberId = formFamilyMemberId || null;
+    const delegated = appointmentOwnerId !== currentUserId;
+
+    if (previous && previous.owner_user_id !== currentUserId &&
+      (previous.owner_user_id !== appointmentOwnerId ||
+       previous.family_member_id !== targetFamilyMemberId)) {
+      agendaError = 'No se puede cambiar el propietario ni la persona asociada a un turno compartido.';
+      return;
+    }
+    if (previous && previous.owner_user_id === currentUserId &&
+      selectedMember && selectedMember.owner_user_id !== currentUserId) {
+      agendaError = 'No podés transferir un turno propio a la agenda de otra persona.';
+      return;
+    }
+    if (delegated && (!selectedMember ||
+      selectedMember.owner_user_id !== appointmentOwnerId ||
+      !hasFamilyPermission(appointmentOwnerId, selectedMember.id, previous ? 'can_update' : 'can_create'))) {
+      agendaError = previous
+        ? 'No tenés permiso para modificar este turno.'
+        : 'No tenés permiso para crear turnos para este familiar.';
+      return;
+    }
+
+    savingAppointment = true;
+    agendaError = '';
     const appointment = {
       id: editingAppointmentId ?? crypto.randomUUID(),
-      owner_user_id: ownerUserId,
+      owner_user_id: appointmentOwnerId,
       version: previous?.version ?? 1,
       title: formTitle.trim(),
       category: formCategory.trim() || null,
@@ -1259,7 +1294,7 @@
       notes: formNotes.trim() || null,
       status: 'scheduled' as const,
       cancelled_at: null,
-      family_member_id: formFamilyMemberId || null,
+      family_member_id: targetFamilyMemberId,
       transport_status: previous?.transport_status ?? 'none',
       rescheduled_at: previous?.rescheduled_at ?? null
     } as Appointment;
@@ -1269,13 +1304,17 @@
 
     try {
       if (!navigator.onLine) {
+        if (delegated) {
+          agendaError = 'Los turnos compartidos requieren conexión para verificar permisos y guardar cambios.';
+          return;
+        }
         await persistAppointmentLocally(
-          ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
+          currentUserId, appointment, editingAppointmentId ? 'update' : 'create',
           previous?.version ?? null,
-          () => session?.user.id === ownerUserId
+          () => session?.user.id === currentUserId
         );
         appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
-        await refreshPendingCount(ownerUserId);
+        await refreshPendingCount(currentUserId);
         agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
       } else if (editingAppointmentId) {
         const { data, error } = await supabase
@@ -1294,7 +1333,7 @@
             cancelled_at: null
           })
           .eq('id', appointment.id)
-          .eq('owner_user_id', ownerUserId)
+          .eq('owner_user_id', appointment.owner_user_id)
           .eq('version', previous?.version ?? 0)
           .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
           .maybeSingle();
@@ -1304,10 +1343,12 @@
           agendaError = 'Este turno cambió desde otro dispositivo. Actualizá la agenda antes de guardar para evitar sobrescribir cambios.';
           return;
         }
-        await withAccountLock(ownerUserId, 'storage', async () => {
-          if (session?.user.id !== ownerUserId) return;
-          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
-        });
+        if (!delegated) {
+          await withAccountLock(currentUserId, 'storage', async () => {
+            if (session?.user.id !== currentUserId) return;
+            await offlineAppointments.saveAppointment(currentUserId, data as Appointment);
+          });
+        }
         showAppointmentForm = false;
         agendaNotice = isReschedulingAppointment && previous && previous.starts_at !== appointment.starts_at
           ? 'Reprogramamos tu turno. Quedó pendiente y el cambio se guardó en el historial.'
@@ -1319,10 +1360,12 @@
           .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
           .single();
         if (error) throw error;
-        await withAccountLock(ownerUserId, 'storage', async () => {
-          if (session?.user.id !== ownerUserId) return;
-          await offlineAppointments.saveAppointment(ownerUserId, data as Appointment);
-        });
+        if (!delegated) {
+          await withAccountLock(currentUserId, 'storage', async () => {
+            if (session?.user.id !== currentUserId) return;
+            await offlineAppointments.saveAppointment(currentUserId, data as Appointment);
+          });
+        }
         showAppointmentForm = false;
         agendaNotice = 'Agendamos tu turno.';
       }
@@ -1337,21 +1380,23 @@
     } catch (error) {
       const networkFailure = !navigator.onLine ||
         (error instanceof Error && /fetch|network|failed to fetch|load failed/i.test(error.message));
-      if (networkFailure) {
+      if (networkFailure && !delegated) {
         try {
           await persistAppointmentLocally(
-            ownerUserId, appointment, editingAppointmentId ? 'update' : 'create',
+            currentUserId, appointment, editingAppointmentId ? 'update' : 'create',
             previous?.version ?? null,
-            () => session?.user.id === ownerUserId
+            () => session?.user.id === currentUserId
           );
           appointments = [...appointments.filter((item) => item.id !== appointment.id), appointment];
-          syncPendingCount = (await offlineAppointments.listPending(ownerUserId)).length;
+          syncPendingCount = (await offlineAppointments.listPending(currentUserId)).length;
           showAppointmentForm = false;
           agendaNotice = 'Turno guardado en este dispositivo. Se sincronizará cuando vuelva la conexión.';
           selectedDate = formDate;
         } catch {
           agendaError = 'No pudimos guardar el turno localmente. No se guardaron los cambios; verificá el espacio disponible en el dispositivo.';
         }
+      } else if (networkFailure && delegated) {
+        agendaError = 'No pudimos verificar el acceso compartido. Conectate a internet e intentá nuevamente; no guardamos el cambio localmente.';
       } else {
         agendaError = 'No pudimos guardar el turno. Revisá los datos e intentá nuevamente.';
       }
