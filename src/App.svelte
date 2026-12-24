@@ -994,7 +994,7 @@
     try {
       const localRows = await offlineAppointments.listAppointments(ownerUserId);
       if (loadSequence !== appointmentLoadSequence || session?.user.id !== ownerUserId) return;
-      if (localRows.length) appointments = localRows as Appointment[];
+      appointments = localRows as Appointment[];
     } catch {
       // Si IndexedDB no está disponible, la agenda puede seguir funcionando online.
     }
@@ -1579,7 +1579,7 @@
                   <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
                         {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
                       {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
@@ -1628,7 +1628,7 @@
               {#each familyMembers as member (member.id)}
                 <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
                   <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
-                  <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}</small></span>
+                  <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · Compartido contigo' : ''}</small></span>
                   <span class="family-member-chevron" aria-hidden="true">›</span>
                 </button>
               {/each}
@@ -1638,20 +1638,24 @@
               <div class="family-member-detail">
                 <div class="family-member-detail-heading"><div><h3>{selectedFamilyMember.display_name}</h3><p>{selectedFamilyMember.relationship_label || 'Familiar'} · {selectedFamilyMember.is_active ? 'Activo' : 'Archivado'}</p></div><span class="family-member-status">{selectedFamilyMember.is_active ? 'Activo' : 'Archivado'}</span></div>
                 <p class="family-member-turn-count">{appointments.filter((appointment) => appointment.family_member_id === selectedFamilyMember.id).length} turnos asociados</p>
-                <div class="family-access-list">
-                  <h3>Permisos y accesos</h3>
-                  {#if familyAccessRecords.length === 0}
-                    <p class="family-detail-empty">Todavía no hay invitaciones ni accesos para este familiar.</p>
-                  {:else}
-                    {#each familyAccessRecords as record (record.record_id)}
-                      <article class="family-access-item">
-                        <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.revoked_at ? 'Acceso revocado' : record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
-                        <p>{[record.can_view ? 'Ver turnos e historial' : '', record.can_create ? 'Crear turnos' : '', record.can_update ? 'Modificar y reprogramar' : '', record.can_cancel ? 'Cancelar turnos' : ''].filter(Boolean).join(' · ') || 'Sin permisos asignados'}</p>
-                        {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
-                      </article>
-                    {/each}
-                  {/if}
-                </div>
+                {#if selectedFamilyMember.owner_user_id === session?.user.id}
+                  <div class="family-access-list">
+                    <h3>Permisos y accesos</h3>
+                    {#if familyAccessRecords.length === 0}
+                      <p class="family-detail-empty">Todavía no hay invitaciones ni accesos para este familiar.</p>
+                    {:else}
+                      {#each familyAccessRecords as record (record.record_id)}
+                        <article class="family-access-item">
+                          <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.revoked_at ? 'Acceso revocado' : record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
+                          <p>{[record.can_view ? 'Ver turnos e historial' : '', record.can_create ? 'Crear turnos' : '', record.can_update ? 'Modificar y reprogramar' : '', record.can_cancel ? 'Cancelar turnos' : ''].filter(Boolean).join(' · ') || 'Sin permisos asignados'}</p>
+                          {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
+                        </article>
+                      {/each}
+                    {/if}
+                  </div>
+                {:else}
+                  <p class="family-detail-empty">Esta persona compartió sus turnos con vos. Por ahora podés consultarlos desde la agenda; no se guardan sin conexión.</p>
+                {/if}
                 {#if showFamilyManager && selectedFamilyMember.owner_user_id === session?.user.id}
                   <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(selectedFamilyMember)}>Eliminar familiar</button>
                 {/if}
@@ -1795,10 +1799,10 @@
                     <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                     <div class="appointment-labels">
                     <div class="appointment-label-control">
-                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} onclick={() => toggleLabelMenu(item.id, 'transport')}>
+                      <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={item.owner_user_id !== session?.user.id} onclick={() => toggleLabelMenu(item.id, 'transport')}>
                         {item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}
                       </button>
-                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
                         <div class="label-menu" role="group" aria-label="Estado del traslado">
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
                           <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
@@ -1810,7 +1814,7 @@
                       <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>
                         {appointmentStateLabel(item)}
                       </button>
-                      {#if labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                      {#if item.owner_user_id === session?.user.id && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
                         <div class="label-menu" role="group" aria-label="Estado del turno">
                           {#if item.status === 'scheduled'}
                             <button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button>
@@ -1823,7 +1827,7 @@
                       {/if}
                     </div>
                   </div>
-                  {#if item.status === 'scheduled'}
+                  {#if item.status === 'scheduled' && item.owner_user_id === session?.user.id}
                       <div class="appointment-actions">
                         <button type="button" onclick={() => openEditAppointment(item)}>Editar</button>
                         <button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>
