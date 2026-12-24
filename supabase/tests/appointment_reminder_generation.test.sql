@@ -1,5 +1,5 @@
 begin;
-select plan(9);
+select plan(10);
 
 select ok(
   exists (
@@ -11,6 +11,22 @@ select ok(
       and indexdef ilike '%recipient_user_id%'
   ),
   'la clave de idempotencia permite un recordatorio independiente por destinatario delegado'
+);
+
+select ok(
+  exists (
+    select 1
+    from pg_catalog.pg_indexes
+    where schemaname = 'public'
+      and tablename = 'appointment_reminders'
+      and indexname = 'appointment_reminders_recipient_group_origin_idx'
+      and indexdef ilike '%recipient_user_id%'
+      and indexdef ilike '%notification_date%'
+      and indexdef ilike '%recipient_kind%'
+      and indexdef ilike '%owner_user_id%'
+      and indexdef ilike '%family_member_id%'
+  ),
+  'la consulta de avisos pendientes puede agrupar por destinatario, fecha y origen sin mezclar cuentas'
 );
 
 select ok(
