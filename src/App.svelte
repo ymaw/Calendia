@@ -239,7 +239,18 @@
     };
     const handleOffline = () => {
       connectionOnline = false;
-      agendaNotice = 'Perdiste la conexión. Los cambios nuevos se guardarán en este dispositivo.';
+      // Los turnos delegados son online-only: no conservarlos visibles ni
+      // permitir que queden disponibles desde memoria al perder conexión.
+      appointments = appointments.filter((item) => item.owner_user_id === session?.user.id);
+      familyMembers = familyMembers.filter((member) => member.owner_user_id === session?.user.id);
+      myFamilyAccess = [];
+      stateHistory = [];
+      stateHistoryError = '';
+      if (selectedFamilyMemberId && !familyMembers.some((member) => member.id === selectedFamilyMemberId)) {
+        selectedFamilyMemberId = '';
+      }
+      familyAccessRecords = [];
+      agendaNotice = 'Perdiste la conexión. Los turnos compartidos no están disponibles sin conexión; tus turnos propios siguen disponibles.';
     };
     window.addEventListener('pointerdown', handleActivity, { passive: true });
     window.addEventListener('keydown', handleActivity);
@@ -554,10 +565,19 @@
       .eq('is_active', true).order('display_name', { ascending: true });
     if (error) throw error;
     const { data: accessRows, error: accessError } = await supabase.rpc('list_my_family_access');
-    if (accessError) throw accessError;
+    if (accessError) {
+      // Compatibilidad con el proyecto remoto mientras la migración delegada
+      // siga pendiente de autorización: conserva los familiares propios y
+      // no habilita permisos compartidos si el RPC todavía no existe.
+      if (accessError.code === 'PGRST202' || accessError.code === '42883') {
+        myFamilyAccess = [];
+      } else {
+        throw accessError;
+      }
+    }
     if (session?.user.id === ownerUserId) {
       familyMembers = (data ?? []) as FamilyMember[];
-      myFamilyAccess = (accessRows ?? []) as MyFamilyAccess[];
+      if (!accessError) myFamilyAccess = (accessRows ?? []) as MyFamilyAccess[];
       const ownedActiveMembers = familyMembers.filter((member) =>
         member.owner_user_id === ownerUserId && member.is_active
       );
