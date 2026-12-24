@@ -1117,16 +1117,16 @@ dialog button,.modal-panel button { font:inherit; }
   letter-spacing:-.055em;
 }
 .appointment-time > strong > .appointment-time-period {
-  font-size:1rem !important;
+  font-size:1.25rem !important;
   font-weight:800;
   line-height:1;
   letter-spacing:-.02em;
 }
 @media(max-width:540px) {
   .appointment-time > strong > .appointment-time-clock { font-size:1.85rem !important; }
-  .appointment-time > strong > .appointment-time-period { font-size:1rem !important; }
+  .appointment-time > strong > .appointment-time-period { font-size:1.25rem !important; }
 }
 @media(max-width:360px) {
   .appointment-time > strong > .appointment-time-clock { font-size:1.68rem !important; }
-  .appointment-time > strong > .appointment-time-period { font-size:1rem !important; }
+  .appointment-time > strong > .appointment-time-period { font-size:1.25rem !important; }
 }
