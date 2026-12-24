@@ -1130,3 +1130,20 @@ dialog button,.modal-panel button { font:inherit; }
   .appointment-time > strong > .appointment-time-clock { font-size:1.35rem !important; }
   .appointment-time > strong > .appointment-time-period { font-size:1.35rem !important; }
 }
+
+/* Mantener el estado de la cita en una sola línea en pantallas móviles. */
+@media(max-width:540px) {
+  .appointment-time .appointment-time-status {
+    width:max-content;
+    max-width:none;
+    font-size:.61rem;
+    line-height:1;
+    white-space:nowrap;
+  }
+}
+@media(max-width:360px) {
+  .appointment-time .appointment-time-status {
+    font-size:.54rem;
+    letter-spacing:-.02em;
+  }
+}
