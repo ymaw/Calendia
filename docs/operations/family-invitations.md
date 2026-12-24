@@ -10,13 +10,12 @@ Configurar en Vercel, en **Settings → Environment Variables**:
 |---|---|---|
 | `SUPABASE_URL` | Server | URL del proyecto Supabase. |
 | `SUPABASE_PUBLISHABLE_KEY` | Server | Clave pública para validar el access token con Auth. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Ejecutar el RPC de emisión y consultar el familiar. Nunca usar prefijo `VITE_`. |
 | `BREVO_API_KEY` | Server only | Enviar el correo transaccional por la API de Brevo. |
 | `BREVO_SENDER_EMAIL` | Server | Remitente verificado en Brevo. |
 | `BREVO_SENDER_NAME` | Server | Nombre visible, por ejemplo Calendia. |
 | `APP_BASE_URL` | Server, opcional | URL pública estable. Si se omite, se utiliza el host de la implementación de Vercel. |
 
-La clave de Supabase utilizada por el navegador sigue siendo `VITE_SUPABASE_PUBLISHABLE_KEY`; no debe contener una clave `service_role`.
+La función utiliza `SUPABASE_PUBLISHABLE_KEY` junto con el access token del titular para ejecutar el RPC bajo su identidad y respetar la validación `auth.uid()`. No necesita una clave `service_role`. La clave de Supabase utilizada por el navegador sigue siendo `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
 ## Configuración de Brevo
 
@@ -34,7 +33,8 @@ El correo familiar se envía mediante la API transaccional de Brevo con HTML en 
 - La invitación vence a las 24 horas y queda vinculada al correo destinatario.
 - La aceptación exige una sesión autenticada con correo confirmado coincidente.
 - Reenviar reemplaza la invitación pendiente anterior para ese titular, familiar y correo.
-- Los secretos se mantienen exclusivamente en variables de entorno de servidor.
+- `BREVO_API_KEY` se mantiene exclusivamente en variables de entorno de servidor; la clave publishable no es secreta y nunca sustituye al token de sesión.
+- El RPC de emisión se invoca con el JWT del titular, no con una clave privilegiada, y verifica que `auth.uid()` coincida con el titular del familiar.
 - La migración de acceso delegado debe estar aplicada en el proyecto antes de que el endpoint pueda emitir invitaciones. Esta rama no la aplica automáticamente.
 
 ## Pruebas pendientes antes de habilitar producción
