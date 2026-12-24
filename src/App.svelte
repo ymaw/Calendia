@@ -14,7 +14,8 @@
   type ZoomLevel = '100' | '110' | '125' | '150';
   let zoomLevel = $state<ZoomLevel>('100');
   let showPreferences = $state(false);
-  let reminderFourDays = $state(true);
+  let reminderAdvanceEnabled = $state(true);
+  let reminderAdvanceDays = $state('5');
   let reminderOneDay = $state(true);
   let notificationPermission = $state<NotificationPermission>('default');
   let notificationSaving = $state(false);
@@ -64,7 +65,7 @@
     if (!supabase || !session) return;
     const { data, error } = await supabase
       .from('notification_preferences')
-      .select('reminder_4_days_enabled, reminder_1_day_enabled')
+      .select('reminder_advance_enabled, reminder_advance_days, reminder_1_day_enabled')
       .eq('owner_user_id', session.user.id)
       .is('family_member_id', null)
       .maybeSingle();
@@ -73,7 +74,8 @@
       notificationPreferencesLoaded = false;
       return;
     }
-    reminderFourDays = data?.reminder_4_days_enabled ?? true;
+    reminderAdvanceEnabled = data?.reminder_advance_enabled ?? true;
+    reminderAdvanceDays = String(data?.reminder_advance_days ?? 5);
     reminderOneDay = data?.reminder_1_day_enabled ?? true;
     notificationPreferencesError = '';
     notificationPreferencesLoaded = true;
@@ -91,10 +93,16 @@
         .is('family_member_id', null)
         .maybeSingle();
       if (lookupError) throw lookupError;
+      const advanceDays = Number(reminderAdvanceDays);
+      if (!Number.isInteger(advanceDays) || advanceDays < 1 || advanceDays > 30) {
+        notificationPreferencesError = 'Elegí entre 1 y 30 días para el recordatorio anticipado.';
+        return;
+      }
       const values = {
         owner_user_id: session.user.id,
         family_member_id: null,
-        reminder_4_days_enabled: reminderFourDays,
+        reminder_advance_enabled: reminderAdvanceEnabled,
+        reminder_advance_days: advanceDays,
         reminder_1_day_enabled: reminderOneDay
       };
       const result = existing?.id
@@ -305,7 +313,7 @@
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
       if (nextSession) void loadNotificationPreferences();
-      else { notificationPreferencesLoaded = false; reminderFourDays = true; reminderOneDay = true; }
+      else { notificationPreferencesLoaded = false; reminderAdvanceEnabled = true; reminderAdvanceDays = '5'; reminderOneDay = true; }
       if (nextSession && pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
       if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
@@ -2169,7 +2177,8 @@
             <section class="preference-group" aria-labelledby="reminders-title">
               <div><h3 id="reminders-title">Recordatorios de turnos</h3><p>Elegí cuándo querés recibir avisos antes de cada turno.</p></div>
               {#if notificationPreferencesLoaded}<small class="preference-loaded">Preferencias sincronizadas con tu cuenta.</small>{/if}
-              <label class="preference-switch"><span><strong>4 días antes</strong><small>Un primer aviso para organizarte.</small></span><input type="checkbox" bind:checked={reminderFourDays} /></label>
+              <label class="preference-switch"><span><strong>Recordatorio anticipado</strong><small>Activá o desactivá el aviso previo.</small></span><input type="checkbox" bind:checked={reminderAdvanceEnabled} /></label>
+              <label class="preference-day-field" for="reminder-advance-days"><span><strong>¿Cuántos días antes?</strong><small>Podés elegir entre 1 y 30 días. El valor inicial es 5.</small></span><input id="reminder-advance-days" type="number" min="1" max="30" step="1" bind:value={reminderAdvanceDays} disabled={!reminderAdvanceEnabled} /></label>
               <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} /></label>
             </section>
             <section class="preference-group" aria-labelledby="push-title">
