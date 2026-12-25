@@ -140,7 +140,7 @@ begin
       ro.offset_days,
       (local_start::date - ro.offset_days) as notification_date,
       (
-        (local_start::date - ro.offset_days) + local_start::time
+        (local_start::date - ro.offset_days)::timestamp without time zone
       ) at time zone appointment_row.time_zone as scheduled_for
     from reminder_offsets ro
   )
@@ -180,7 +180,10 @@ begin
     due.recipient_user_id,
     due.notification_date
   from due_reminders due
-  where due.scheduled_for > pg_catalog.now()
+  -- A reminder is valid on its local notification date. If it is generated
+  -- after local midnight on that date, keep it pending so the sender can
+  -- deliver it as soon as possible; never enqueue an already missed date.
+  where due.notification_date >= (pg_catalog.now() at time zone appointment_row.time_zone)::date
   on conflict (idempotency_key) do update
     set status = 'pending',
         scheduled_for = excluded.scheduled_for,
@@ -189,8 +192,7 @@ begin
         last_error_code = null,
         sent_at = null
     where existing.status = 'cancelled'
-      and existing.sent_at is null
-      and excluded.scheduled_for > pg_catalog.now();
+      and existing.sent_at is null;
 end;
 $$;
 
