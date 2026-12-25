@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 select ok(
   exists (
@@ -168,6 +168,19 @@ select ok(
     'private.disable_family_notification_consent_after_access_end()'::regprocedure
   )) > 0,
   'revocar o eliminar el acceso delegado desactiva el consentimiento y exige una nueva aceptación'
+);
+
+select ok(
+  position('local_start::time' in pg_catalog.pg_get_functiondef(
+    'private.rebuild_appointment_reminders(uuid,uuid)'::regprocedure
+  )) = 0
+  and position('notification_date >= (pg_catalog.now() at time zone appointment_row.time_zone)::date' in pg_catalog.pg_get_functiondef(
+    'private.rebuild_appointment_reminders(uuid,uuid)'::regprocedure
+  )) > 0
+  and position('notification_date)::timestamp without time zone' in pg_catalog.pg_get_functiondef(
+    'private.rebuild_appointment_reminders(uuid,uuid)'::regprocedure
+  )) > 0,
+  'los avisos vencen desde el inicio de su fecha local, se agrupan sin depender de la hora del turno y no se descartan si se generan ese mismo día'
 );
 
 select * from finish();
