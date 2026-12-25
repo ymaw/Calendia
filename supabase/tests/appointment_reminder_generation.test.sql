@@ -177,7 +177,7 @@ select ok(
   and position('notification_date >= (pg_catalog.now() at time zone appointment_row.time_zone)::date' in pg_catalog.pg_get_functiondef(
     'private.rebuild_appointment_reminders(uuid,uuid)'::regprocedure
   )) > 0
-  and position('notification_date)::timestamp without time zone' in pg_catalog.pg_get_functiondef(
+  and position('ro.offset_days)::timestamp without time zone' in pg_catalog.pg_get_functiondef(
     'private.rebuild_appointment_reminders(uuid,uuid)'::regprocedure
   )) > 0,
   'los avisos vencen desde el inicio de su fecha local, se agrupan sin depender de la hora del turno y no se descartan si se generan ese mismo día'
