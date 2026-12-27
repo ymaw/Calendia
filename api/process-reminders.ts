@@ -178,14 +178,68 @@ export default async function handler(req: any, res: any) {
     let sent = 0;
     let failed = 0;
     for (const [groupKey, group] of groups) {
+      // Re-check access, consent and appointment state immediately before delivery.
+      const groupReminders = reminders.filter((item) => group.ids.includes(item.id));
+      const sample = groupReminders[0];
+      const groupAppointmentIds = [...new Set(groupReminders.map((item) => item.appointment_id))];
+      const [freshAppointments, freshAccountPreferences, freshFamilyPreferences, freshGrants, freshFamilyMembers] = await Promise.all([
+        rest(baseUrl, serviceKey, `appointments?select=id,owner_user_id,family_member_id,status,starts_at&id=${inFilter(groupAppointmentIds)}`) as Promise<Row[]>,
+        sample.recipient_kind === 'account'
+          ? rest(baseUrl, serviceKey, `notification_preferences?select=owner_user_id,push_enabled,family_member_id&owner_user_id=eq.${sample.owner_user_id}&family_member_id=is.null&push_enabled=eq.true`) as Promise<Row[]>
+          : Promise.resolve([]),
+        sample.recipient_kind === 'family'
+          ? rest(baseUrl, serviceKey, `family_notification_preferences?select=owner_user_id,family_member_id,recipient_user_id,push_enabled&owner_user_id=eq.${sample.owner_user_id}&family_member_id=eq.${sample.family_member_id}&recipient_user_id=eq.${sample.recipient_user_id}&push_enabled=eq.true`) as Promise<Row[]>
+          : Promise.resolve([]),
+        sample.recipient_kind === 'family'
+          ? rest(baseUrl, serviceKey, `family_access_grants?select=owner_user_id,family_member_id,member_user_id,can_view,revoked_at&owner_user_id=eq.${sample.owner_user_id}&family_member_id=eq.${sample.family_member_id}&member_user_id=eq.${sample.recipient_user_id}&can_view=eq.true&revoked_at=is.null`) as Promise<Row[]>
+          : Promise.resolve([]),
+        sample.recipient_kind === 'family'
+          ? rest(baseUrl, serviceKey, `family_members?select=id,owner_user_id,is_active&owner_user_id=eq.${sample.owner_user_id}&id=eq.${sample.family_member_id}&is_active=eq.true`) as Promise<Row[]>
+          : Promise.resolve([])
+      ]);
+      const freshAppointmentById = new Map(freshAppointments.map((row) => [row.id, row]));
+      const accountConsentValid = sample.recipient_kind !== 'account' || freshAccountPreferences.some((row) =>
+        row.owner_user_id === sample.owner_user_id && row.push_enabled === true
+      );
+      const familyConsentValid = sample.recipient_kind !== 'family' || (
+        freshFamilyPreferences.some((row) => row.owner_user_id === sample.owner_user_id
+          && row.family_member_id === sample.family_member_id
+          && row.recipient_user_id === sample.recipient_user_id
+          && row.push_enabled === true)
+        && freshGrants.some((row) => row.owner_user_id === sample.owner_user_id
+          && row.family_member_id === sample.family_member_id
+          && row.member_user_id === sample.recipient_user_id
+          && row.can_view === true && row.revoked_at === null)
+        && freshFamilyMembers.some((row) => row.owner_user_id === sample.owner_user_id
+          && row.id === sample.family_member_id && row.is_active === true)
+      );
+      const authorizedIds = groupReminders.filter((item) => {
+        const appointment = freshAppointmentById.get(item.appointment_id);
+        return accountConsentValid && familyConsentValid && appointment
+          && appointment.owner_user_id === item.owner_user_id
+          && appointment.status === 'scheduled'
+          && new Date(appointment.starts_at).getTime() > Date.now()
+          && (item.recipient_kind === 'account' || appointment.family_member_id === item.family_member_id);
+      }).map((item) => item.id);
+      const unauthorizedIds = group.ids.filter((id) => !authorizedIds.includes(id));
+      if (unauthorizedIds.length) {
+        await updateReminders(baseUrl, serviceKey, unauthorizedIds, {
+          status: 'skipped',
+          last_error_code: 'consent_or_access_inactive',
+          processing_started_at: null
+        });
+        skipped += unauthorizedIds.length;
+      }
+      if (authorizedIds.length === 0) continue;
+
       const devices = subscriptionsByUser.get(group.recipient) ?? [];
       if (devices.length === 0) {
-        await updateReminders(baseUrl, serviceKey, group.ids, {
+        await updateReminders(baseUrl, serviceKey, authorizedIds, {
           status: 'skipped',
           last_error_code: 'no_registered_device',
           processing_started_at: null
         });
-        skipped += group.ids.length;
+        skipped += authorizedIds.length;
         continue;
       }
 
@@ -222,17 +276,17 @@ export default async function handler(req: any, res: any) {
           processing_started_at: null,
           last_error_code: null
         });
-        sent += group.ids.length;
+        sent += authorizedIds.length;
       } else {
         const exhausted = reminders
-          .filter((item) => group.ids.includes(item.id))
+          .filter((item) => authorizedIds.includes(item.id))
           .some((item) => item.attempt_count >= 5);
         await updateReminders(baseUrl, serviceKey, group.ids, {
           status: exhausted ? 'failed' : 'pending',
           last_error_code: 'push_delivery_failed',
           processing_started_at: null
         });
-        failed += group.ids.length;
+        failed += authorizedIds.length;
       }
     }
 
