@@ -274,7 +274,7 @@ export default async function handler(req: any, res: any) {
       }
 
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(groupKey)));
-      const topic = Array.from(digest.slice(0, 18), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      const topic = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
       // The opaque tag keeps distinct recipient/origin groups separate on-device
       // while allowing retries of the same group to replace a duplicate notification.
       const payload = JSON.stringify({ tag: topic });
