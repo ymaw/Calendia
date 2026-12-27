@@ -54,7 +54,7 @@ export async function registerPushSubscription(
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: decodeApplicationServerKey(config.publicKey) as BufferSource
+      applicationServerKey: decodeApplicationServerKey(config.publicKey) as unknown as BufferSource
     });
   }
 
