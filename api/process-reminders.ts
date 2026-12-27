@@ -1,4 +1,7 @@
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push') as typeof import('web-push');
 
 type Env = Record<string, string | undefined>;
 type Reminder = {
