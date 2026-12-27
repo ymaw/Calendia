@@ -270,7 +270,7 @@ export default async function handler(req: any, res: any) {
       }
 
       if (delivered) {
-        await updateReminders(baseUrl, serviceKey, group.ids, {
+        await updateReminders(baseUrl, serviceKey, authorizedIds, {
           status: 'sent',
           sent_at: new Date().toISOString(),
           processing_started_at: null,
@@ -281,7 +281,7 @@ export default async function handler(req: any, res: any) {
         const exhausted = reminders
           .filter((item) => authorizedIds.includes(item.id))
           .some((item) => item.attempt_count >= 5);
-        await updateReminders(baseUrl, serviceKey, group.ids, {
+        await updateReminders(baseUrl, serviceKey, authorizedIds, {
           status: exhausted ? 'failed' : 'pending',
           last_error_code: 'push_delivery_failed',
           processing_started_at: null
