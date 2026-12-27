@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase, isSupabaseConfigured } from './lib/supabase';
+  import { isPushSubscriptionRegistered, registerPushSubscription } from './lib/push';
   import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import { withAccountLock } from './lib/account-lock';
@@ -23,6 +24,7 @@
   let notificationPreferencesLoaded = $state(false);
   let notificationPreferencesError = $state('');
   let notificationSaveFeedback = $state('');
+  let pushSubscriptionRegistered = $state(false);
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
@@ -90,6 +92,10 @@
     notificationPreferencesError = '';
     notificationSaveFeedback = '';
     try {
+      if (reminderPushEnabled && !pushSubscriptionRegistered) {
+        notificationPreferencesError = 'Primero registrá este dispositivo para poder activar los recordatorios.';
+        return;
+      }
       const { data: existing, error: lookupError } = await supabase
         .from('notification_preferences')
         .select('id')
@@ -202,6 +208,10 @@
       familyNotificationPreferencesError = 'Ya no tenés acceso a los turnos de este familiar. Actualizá la agenda.';
       return;
     }
+    if (changes.push_enabled === true && !pushSubscriptionRegistered) {
+      familyNotificationPreferencesError = 'Primero registrá este dispositivo para recibir avisos de familiares.';
+      return;
+    }
     const current = familyNotificationPreference(familyMemberId);
     const next = { ...current, ...changes };
     if (!Number.isInteger(next.reminder_advance_days) || next.reminder_advance_days < 1 || next.reminder_advance_days > 30) {
@@ -258,6 +268,11 @@
       familyNotificationPreferencesError = 'No pudimos consultar los perfiles familiares compartidos.';
     }
     await Promise.all([loadNotificationPreferences(), loadFamilyNotificationPreferences()]);
+    try {
+      pushSubscriptionRegistered = await isPushSubscriptionRegistered(supabase!, session.user.id);
+    } catch {
+      pushSubscriptionRegistered = false;
+    }
   }
 
   async function requestNotificationPermission() {
@@ -266,16 +281,24 @@
       notify('Este navegador no permite notificaciones.', 'info');
       return;
     }
+    if (!supabase || !session) return;
     try {
-      notificationPermission = await Notification.requestPermission();
-      if (notificationPermission === 'granted') {
-        notify('El navegador autorizó las notificaciones. La activación de los avisos automáticos requiere completar el registro seguro del dispositivo.', 'info');
+      if (Notification.permission !== 'granted') {
+        notificationPermission = await Notification.requestPermission();
       } else {
-        notify('No se habilitaron las notificaciones. Podés cambiar este permiso desde la configuración del navegador.', 'info');
+        notificationPermission = Notification.permission;
       }
-    } catch {
-      notificationPermission = Notification.permission;
-      notify('No pudimos solicitar el permiso de notificaciones. Revisá la configuración del navegador e intentá nuevamente.', 'error');
+      if (notificationPermission !== 'granted') {
+        notify('No se habilitaron las notificaciones. Podés cambiar este permiso desde la configuración del navegador.', 'info');
+        return;
+      }
+      await registerPushSubscription(supabase, session.user.id);
+      pushSubscriptionRegistered = true;
+      notify('Este dispositivo quedó registrado para recibir recordatorios de Calendia.', 'success');
+    } catch (error) {
+      pushSubscriptionRegistered = false;
+      const detail = error instanceof Error ? error.message : '';
+      notify(detail || 'No pudimos registrar este dispositivo. Intentá nuevamente.', 'error');
     }
   }
 
@@ -2403,11 +2426,12 @@
             </section>
             <section class="preference-group" aria-labelledby="push-title">
               <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>El permiso se solicita al navegador y podés revocarlo cuando quieras.</p></div>
-              <div class="permission-status"><span>Permiso actual</span><strong>{notificationPermission === 'granted' ? 'Permitido' : notificationPermission === 'denied' ? 'Bloqueado en el navegador' : 'Todavía no solicitado'}</strong></div>
-              {#if notificationPermission !== 'granted'}
-                <button class="secondary-button" type="button" onclick={requestNotificationPermission} disabled={notificationPermission === 'denied'}>Permitir notificaciones</button>
+              <div class="permission-status"><span>Permiso del navegador</span><strong>{notificationPermission === 'granted' ? 'Permitido' : notificationPermission === 'denied' ? 'Bloqueado en el navegador' : 'Todavía no solicitado'}</strong></div>
+              <div class="permission-status"><span>Este dispositivo</span><strong>{pushSubscriptionRegistered ? 'Registrado' : 'Sin registrar'}</strong></div>
+              {#if !pushSubscriptionRegistered}
+                <button class="secondary-button" type="button" onclick={requestNotificationPermission} disabled={notificationPermission === 'denied'}>{notificationPermission === 'granted' ? 'Registrar este dispositivo' : 'Permitir y registrar dispositivo'}</button>
               {:else}
-                <p class="preference-note">El permiso está concedido. La entrega automática se activará cuando quede configurado el envío seguro del servidor.</p>
+                <p class="preference-note">Este dispositivo está registrado. Podés desactivar los recordatorios desde las preferencias o revocar el permiso en el navegador.</p>
               {/if}
             </section>
             {:else}
