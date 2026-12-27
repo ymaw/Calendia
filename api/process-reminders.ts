@@ -43,6 +43,25 @@ async function rest(
   return text ? JSON.parse(text) : null;
 }
 
+function isAllowedPushEndpoint(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const allowedHosts = new Set([
+      'fcm.googleapis.com',
+      'updates.push.services.mozilla.com',
+      'push.services.mozilla.com',
+      'web.push.apple.com'
+    ]);
+    return url.protocol === 'https:'
+      && url.port === ''
+      && !url.username
+      && !url.password
+      && allowedHosts.has(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 async function updateReminders(
   baseUrl: string,
   key: string,
@@ -232,7 +251,15 @@ export default async function handler(req: any, res: any) {
       }
       if (authorizedIds.length === 0) continue;
 
-      const devices = subscriptionsByUser.get(group.recipient) ?? [];
+      const storedDevices = subscriptionsByUser.get(group.recipient) ?? [];
+      const devices = storedDevices.filter((device) => isAllowedPushEndpoint(device.endpoint));
+      const invalidDevices = storedDevices.filter((device) => !isAllowedPushEndpoint(device.endpoint));
+      for (const invalidDevice of invalidDevices) {
+        await rest(baseUrl, serviceKey, `push_subscriptions?id=eq.${invalidDevice.id}`, {
+          method: 'DELETE',
+          headers: { Prefer: 'return=minimal' }
+        });
+      }
       if (devices.length === 0) {
         await updateReminders(baseUrl, serviceKey, authorizedIds, {
           status: 'skipped',
