@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { supabase, isSupabaseConfigured } from './lib/supabase';
-  import { isPushSubscriptionRegistered, registerPushSubscription } from './lib/push';
+  import { isPushSubscriptionRegistered, registerPushSubscription, unregisterPushSubscription } from './lib/push';
   import { offlineAppointments, type PendingAppointmentOperation } from './lib/offline';
   import { persistAppointmentLocally, syncPendingAppointments } from './lib/appointment-sync';
   import { withAccountLock } from './lib/account-lock';
@@ -641,6 +641,15 @@
         // Las escrituras que esperaban el bloqueo comprobarán que la sesión siga activa.
         const result = await withAccountLock(ownerUserId, 'sync', () =>
           withAccountLock(ownerUserId, 'storage', async () => {
+            // Unlink this browser before ending the account session. If remote cleanup
+            // fails, unsubscribe locally so this shared device cannot keep receiving pushes.
+            try {
+              await unregisterPushSubscription(supabase!, ownerUserId);
+            } catch {
+              const registration = await navigator.serviceWorker.getRegistration('/');
+              const subscription = await registration?.pushManager.getSubscription();
+              await subscription?.unsubscribe().catch(() => false);
+            }
             await offlineAppointments.clearAccount(ownerUserId);
             return supabase!.auth.signOut();
           })
@@ -655,6 +664,7 @@
         notify('Se eliminaron los datos locales de este dispositivo, pero no pudimos cerrar la sesión. Intentá nuevamente.', 'error');
       } else {
         session = null;
+        pushSubscriptionRegistered = false;
         email = '';
         password = '';
         appointments = [];
