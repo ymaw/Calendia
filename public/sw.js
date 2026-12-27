@@ -3,8 +3,6 @@ self.addEventListener('push', (event) => {
   const title = 'Calendia';
   const options = {
     body: 'Tenés un recordatorio. Abrí Calendia para consultar tu agenda.',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
     tag: 'calendia-reminder',
     renotify: false,
     data: { url: '/' }
