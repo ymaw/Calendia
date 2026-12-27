@@ -5,7 +5,7 @@ self.addEventListener('push', (event) => {
   let notificationTag = 'calendia-reminder';
   try {
     const payload = event.data?.json();
-    if (typeof payload?.tag === 'string' && /^[a-f0-9]{36}$/.test(payload.tag)) {
+    if (typeof payload?.tag === 'string' && /^[a-f0-9]{32}$/.test(payload.tag)) {
       notificationTag = `calendia-${payload.tag}`;
     }
   } catch {
