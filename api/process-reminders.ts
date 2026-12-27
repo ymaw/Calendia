@@ -127,7 +127,7 @@ export default async function handler(req: any, res: any) {
         && appointment.starts_at
         && new Date(appointment.starts_at).getTime() > Date.now()
         && (reminder.recipient_kind === 'account'
-          ? appointment.family_member_id === null
+          ? true
           : appointment.family_member_id === reminder.family_member_id);
 
       let authorized = false;
