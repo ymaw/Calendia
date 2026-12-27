@@ -646,9 +646,11 @@
             try {
               await unregisterPushSubscription(supabase!, ownerUserId);
             } catch {
-              const registration = await navigator.serviceWorker.getRegistration('/');
-              const subscription = await registration?.pushManager.getSubscription();
-              await subscription?.unsubscribe().catch(() => false);
+              if ('serviceWorker' in navigator) {
+                const registration = await navigator.serviceWorker.getRegistration('/');
+                const subscription = await registration?.pushManager.getSubscription();
+                await subscription?.unsubscribe().catch(() => false);
+              }
             }
             await offlineAppointments.clearAccount(ownerUserId);
             return supabase!.auth.signOut();
