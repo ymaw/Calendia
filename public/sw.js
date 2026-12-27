@@ -1,9 +1,19 @@
 self.addEventListener('push', (event) => {
   // Never display appointment details from a push payload.
   const title = 'Calendia';
+  // Accept only an opaque group identifier; ignore all other payload fields.
+  let notificationTag = 'calendia-reminder';
+  try {
+    const payload = event.data?.json();
+    if (typeof payload?.tag === 'string' && /^[a-f0-9]{36}$/.test(payload.tag)) {
+      notificationTag = `calendia-${payload.tag}`;
+    }
+  } catch {
+    // A malformed payload falls back to a generic tag and message.
+  }
   const options = {
     body: 'Tenés un recordatorio. Abrí Calendia para consultar tu agenda.',
-    tag: 'calendia-reminder',
+    tag: notificationTag,
     renotify: false,
     data: { url: '/' }
   };
