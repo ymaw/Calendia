@@ -1197,11 +1197,24 @@ dialog button,.modal-panel button { font:inherit; }
 .preference-day-field span { display:grid; gap:3px; }
 .preference-day-field strong { color:var(--ink); font-size:.86rem; }
 .preference-day-field small { color:var(--muted); font-size:.73rem; }
-.preference-day-field input {
+.preference-day-field input,
+.preference-days-input {
   width:84px; min-height:40px; padding:6px 8px; border:1px solid var(--border);
   border-radius:9px; background:var(--surface); color:var(--ink); font:inherit; text-align:center;
+  font-variant-numeric:tabular-nums; appearance:textfield; -moz-appearance:textfield;
 }
-.preference-day-field input:disabled { opacity:.5; cursor:not-allowed; }
+.preference-day-field input::-webkit-inner-spin-button,
+.preference-day-field input::-webkit-outer-spin-button,
+.preference-days-input::-webkit-inner-spin-button,
+.preference-days-input::-webkit-outer-spin-button {
+  margin:0; -webkit-appearance:none;
+}
+.preference-day-field input:focus-visible,
+.preference-days-input:focus-visible {
+  outline:2px solid var(--brand); outline-offset:2px;
+}
+.preference-day-field input:disabled,
+.preference-days-input:disabled { opacity:.5; cursor:not-allowed; }
 .permission-status { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:.8rem; }
 .permission-status strong { color:var(--ink); text-align:right; }
 .preference-note { padding:10px 12px; border-radius:10px; background:var(--brand-soft); }
