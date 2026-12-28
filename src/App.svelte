@@ -25,6 +25,7 @@
   let notificationPreferencesError = $state('');
   let notificationSaveFeedback = $state('');
   let pushSubscriptionRegistered = $state(false);
+  let pushRegistrationError = $state('');
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
@@ -260,6 +261,7 @@
 
   async function openPreferences() {
     showPreferences = true;
+    pushRegistrationError = '';
     notificationPermission = 'Notification' in window ? Notification.permission : 'denied';
     if (!session) return;
     try {
@@ -276,29 +278,44 @@
   }
 
   async function requestNotificationPermission() {
+    if (!supabase || !session) return;
+    pushRegistrationError = '';
     if (!('Notification' in window)) {
-      notificationPermission = 'denied';
-      notify('Este navegador no permite notificaciones.', 'info');
+      pushRegistrationError = 'Este dispositivo no admite notificaciones push.';
       return;
     }
-    if (!supabase || !session) return;
     try {
+      // Verificar la configuración antes de solicitar un permiso del sistema
+      // que Calendia todavía no puede utilizar en este entorno.
+      const configResponse = await fetch('/api/push-config', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      const config = await configResponse.json() as { error?: string };
+      if (!configResponse.ok) {
+        pushRegistrationError = config.error || 'El servicio de notificaciones todavía no está habilitado.';
+        return;
+      }
+
       if (Notification.permission !== 'granted') {
         notificationPermission = await Notification.requestPermission();
       } else {
         notificationPermission = Notification.permission;
       }
       if (notificationPermission !== 'granted') {
-        notify('No se habilitaron las notificaciones. Podés cambiar este permiso desde la configuración del navegador.', 'info');
+        pushRegistrationError = notificationPermission === 'denied'
+          ? 'Las notificaciones están bloqueadas. Podés habilitarlas desde los ajustes de permisos de tu dispositivo.'
+          : 'No se concedió el permiso para recibir notificaciones.';
         return;
       }
       await registerPushSubscription(supabase, session.user.id);
       pushSubscriptionRegistered = true;
+      pushRegistrationError = '';
       notify('Este dispositivo quedó registrado para recibir recordatorios de Calendia.', 'success');
     } catch (error) {
       pushSubscriptionRegistered = false;
       const detail = error instanceof Error ? error.message : '';
-      notify(detail || 'No pudimos registrar este dispositivo. Intentá nuevamente.', 'error');
+      pushRegistrationError = detail || 'No pudimos registrar este dispositivo. Intentá nuevamente.';
     }
   }
 
@@ -2376,7 +2393,7 @@
               {#if notificationPreferencesLoaded}<small class="preference-loaded">Preferencias sincronizadas con tu cuenta.</small>{/if}
               <label class="preference-switch"><span><strong>Recibir notificaciones de mis turnos</strong><small>Podés desactivar todos los recordatorios de tu cuenta cuando quieras.</small></span><input type="checkbox" bind:checked={reminderPushEnabled} onchange={() => notificationSaveFeedback = ''} /></label>
               <label class="preference-switch"><span><strong>Recordatorio anticipado</strong><small>Activá o desactivá el aviso previo.</small></span><input type="checkbox" bind:checked={reminderAdvanceEnabled} onchange={() => notificationSaveFeedback = ''} /></label>
-              <label class="preference-day-field" for="reminder-advance-days"><span><strong>¿Cuántos días antes?</strong><small>Podés elegir entre 1 y 30 días. El valor inicial es 5.</small></span><input id="reminder-advance-days" type="number" min="1" max="30" step="1" bind:value={reminderAdvanceDays} oninput={() => notificationSaveFeedback = ''} disabled={!reminderAdvanceEnabled} /></label>
+              <label class="preference-day-field" for="reminder-advance-days"><span><strong>¿Cuántos días antes?</strong><small>Podés elegir entre 1 y 30 días. El valor inicial es 5.</small></span><input id="reminder-advance-days" type="number" class="preference-days-input" min="1" max="30" step="1" bind:value={reminderAdvanceDays} oninput={() => notificationSaveFeedback = ''} disabled={!reminderAdvanceEnabled} /></label>
               <label class="preference-switch"><span><strong>1 día antes</strong><small>Un recordatorio cercano al turno.</small></span><input type="checkbox" bind:checked={reminderOneDay} onchange={() => notificationSaveFeedback = ''} /></label>
             </section>
             <section class="preference-group" aria-labelledby="family-notification-title">
@@ -2413,7 +2430,7 @@
                     </label>
                     <label class="preference-day-field" for={'family-reminder-days-' + member.id}>
                       <span><strong>¿Cuántos días antes?</strong><small>Entre 1 y 30 días. Valor inicial: 5.</small></span>
-                      <input id={'family-reminder-days-' + member.id} type="number" min="1" max="30" step="1"
+                      <input id={'family-reminder-days-' + member.id} type="number" class="preference-days-input" min="1" max="30" step="1"
                         value={familyNotificationPreference(member.id).reminder_advance_days}
                         disabled={!familyNotificationPreference(member.id).push_enabled || !familyNotificationPreference(member.id).reminder_advance_enabled || familyNotificationSavingId !== ''}
                         onchange={(event) => void saveFamilyNotificationPreference(member.id, { reminder_advance_days: Number(event.currentTarget.value) })} />
@@ -2437,13 +2454,18 @@
               {/if}
             </section>
             <section class="preference-group" aria-labelledby="push-title">
-              <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>El permiso se solicita al navegador y podés revocarlo cuando quieras.</p></div>
-              <div class="permission-status"><span>Permiso del navegador</span><strong>{notificationPermission === 'granted' ? 'Permitido' : notificationPermission === 'denied' ? 'Bloqueado en el navegador' : 'Todavía no solicitado'}</strong></div>
-              <div class="permission-status"><span>Este dispositivo</span><strong>{pushSubscriptionRegistered ? 'Registrado' : 'Sin registrar'}</strong></div>
-              {#if !pushSubscriptionRegistered}
-                <button class="secondary-button" type="button" onclick={requestNotificationPermission} disabled={notificationPermission === 'denied'}>{notificationPermission === 'granted' ? 'Registrar este dispositivo' : 'Permitir y registrar dispositivo'}</button>
+              <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>Autorizá a Calendia a enviar recordatorios a este dispositivo. Podés cambiar el permiso desde sus ajustes cuando quieras.</p></div>
+              <div class="permission-status"><span>Permiso del dispositivo</span><strong>{notificationPermission === 'granted' ? 'Permitido' : notificationPermission === 'denied' ? 'Bloqueado en los ajustes' : 'Todavía no solicitado'}</strong></div>
+              <div class="permission-status"><span>Registro en Calendia</span><strong>{pushSubscriptionRegistered ? 'Registrado' : 'Sin registrar'}</strong></div>
+              {#if !pushSubscriptionRegistered && notificationPermission !== 'denied'}
+                <button class="secondary-button" type="button" onclick={requestNotificationPermission}>{notificationPermission === 'granted' ? 'Registrar este dispositivo' : 'Activar notificaciones en este dispositivo'}</button>
+              {:else if notificationPermission === 'denied' && !pushSubscriptionRegistered}
+                <p class="preference-note">Las notificaciones están bloqueadas para Calendia. Habilitalas desde los ajustes de permisos de este dispositivo y volvé a abrir esta sección.</p>
               {:else}
-                <p class="preference-note">Este dispositivo está registrado. Podés desactivar los recordatorios desde las preferencias o revocar el permiso en el navegador.</p>
+                <p class="preference-note">Este dispositivo está registrado. Podés desactivar los recordatorios desde las preferencias o revocar el permiso desde los ajustes del dispositivo.</p>
+              {/if}
+              {#if pushRegistrationError}
+                <p class="form-error" role="alert" aria-live="polite">{pushRegistrationError}</p>
               {/if}
             </section>
             {:else}
