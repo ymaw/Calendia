@@ -26,6 +26,8 @@
   let notificationSaveFeedback = $state('');
   let pushSubscriptionRegistered = $state(false);
   let pushRegistrationError = $state('');
+  let pushServiceStatus = $state<'checking' | 'ready' | 'unavailable' | 'unsupported'>('checking');
+  let pushServiceMessage = $state('');
   let mode = $state<AuthMode>('login');
   let email = $state('');
   let password = $state('');
@@ -259,17 +261,47 @@
     }
   }
 
+  async function loadPushServiceAvailability() {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)
+      || !('PushManager' in window) || !window.isSecureContext) {
+      pushServiceStatus = 'unsupported';
+      pushServiceMessage = 'Este dispositivo no admite notificaciones push seguras.';
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/push-config', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      const config = await response.json() as { publicKey?: string; error?: string };
+      if (!response.ok || !config.publicKey) {
+        pushServiceStatus = 'unavailable';
+        pushServiceMessage = config.error || 'El servicio de notificaciones todavía no está habilitado en este entorno.';
+        return;
+      }
+      pushServiceStatus = 'ready';
+      pushServiceMessage = '';
+    } catch {
+      pushServiceStatus = 'unavailable';
+      pushServiceMessage = 'No pudimos comprobar la disponibilidad del servicio de notificaciones. Revisá tu conexión e intentá nuevamente.';
+    }
+  }
+
   async function openPreferences() {
     showPreferences = true;
     pushRegistrationError = '';
+    pushServiceStatus = 'checking';
+    pushServiceMessage = '';
     notificationPermission = 'Notification' in window ? Notification.permission : 'denied';
     if (!session) return;
+    const availabilityCheck = loadPushServiceAvailability();
     try {
       if (familyMembers.length === 0) await loadFamilyMembers(session.user.id);
     } catch {
       familyNotificationPreferencesError = 'No pudimos consultar los perfiles familiares compartidos.';
     }
-    await Promise.all([loadNotificationPreferences(), loadFamilyNotificationPreferences()]);
+    await Promise.all([loadNotificationPreferences(), loadFamilyNotificationPreferences(), availabilityCheck]);
     try {
       pushSubscriptionRegistered = await isPushSubscriptionRegistered(supabase!, session.user.id);
     } catch {
@@ -280,28 +312,25 @@
   async function requestNotificationPermission() {
     if (!supabase || !session) return;
     pushRegistrationError = '';
+    if (pushServiceStatus !== 'ready') {
+      pushRegistrationError = pushServiceMessage || 'El servicio de notificaciones todavía no está disponible.';
+      return;
+    }
     if (!('Notification' in window)) {
       pushRegistrationError = 'Este dispositivo no admite notificaciones push.';
       return;
     }
     try {
-      // Verificar la configuración antes de solicitar un permiso del sistema
-      // que Calendia todavía no puede utilizar en este entorno.
-      const configResponse = await fetch('/api/push-config', {
-        headers: { Accept: 'application/json' },
-        cache: 'no-store'
-      });
-      const config = await configResponse.json() as { error?: string };
-      if (!configResponse.ok) {
-        pushRegistrationError = config.error || 'El servicio de notificaciones todavía no está habilitado.';
-        return;
-      }
+      // Pedir permiso directamente desde el gesto del usuario, antes de cualquier await.
+      // Algunos sistemas, especialmente en PWA móviles, pierden la activación transitoria
+      // si se realiza una consulta de red antes de Notification.requestPermission().
+      const permissionRequest = Notification.permission === 'granted'
+        ? null
+        : Notification.requestPermission();
+      notificationPermission = permissionRequest
+        ? await permissionRequest
+        : Notification.permission;
 
-      if (Notification.permission !== 'granted') {
-        notificationPermission = await Notification.requestPermission();
-      } else {
-        notificationPermission = Notification.permission;
-      }
       if (notificationPermission !== 'granted') {
         pushRegistrationError = notificationPermission === 'denied'
           ? 'Las notificaciones están bloqueadas. Podés habilitarlas desde los ajustes de permisos de tu dispositivo.'
@@ -2457,7 +2486,11 @@
               <div><h3 id="push-title">Notificaciones en este dispositivo</h3><p>Autorizá a Calendia a enviar recordatorios a este dispositivo. Podés cambiar el permiso desde sus ajustes cuando quieras.</p></div>
               <div class="permission-status"><span>Permiso del dispositivo</span><strong>{notificationPermission === 'granted' ? 'Permitido' : notificationPermission === 'denied' ? 'Bloqueado en los ajustes' : 'Todavía no solicitado'}</strong></div>
               <div class="permission-status"><span>Registro en Calendia</span><strong>{pushSubscriptionRegistered ? 'Registrado' : 'Sin registrar'}</strong></div>
-              {#if !pushSubscriptionRegistered && notificationPermission !== 'denied'}
+              {#if pushServiceStatus === 'checking'}
+                <p class="preference-note" role="status">Comprobando la disponibilidad de las notificaciones…</p>
+              {:else if pushServiceStatus === 'unsupported' || pushServiceStatus === 'unavailable'}
+                <p class="preference-note" role="status">{pushServiceMessage}</p>
+              {:else if !pushSubscriptionRegistered && notificationPermission !== 'denied'}
                 <button class="secondary-button" type="button" onclick={requestNotificationPermission}>{notificationPermission === 'granted' ? 'Registrar este dispositivo' : 'Activar notificaciones en este dispositivo'}</button>
               {:else if notificationPermission === 'denied' && !pushSubscriptionRegistered}
                 <p class="preference-note">Las notificaciones están bloqueadas para Calendia. Habilitalas desde los ajustes de permisos de este dispositivo y volvé a abrir esta sección.</p>
