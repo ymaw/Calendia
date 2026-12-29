@@ -490,7 +490,6 @@
     ].filter(Boolean);
     return permissions.length ? 'Compartido contigo · ' + permissions.join(', ') : 'Acceso compartido';
   }
-  let showFamilyManager = $state(false);
   let selectedFamilyMemberId = $state('');
   let familyPanelMode = $state<'add' | 'edit' | 'invite' | ''>('');
   let familyPanelMemberId = $state('');
