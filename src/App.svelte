@@ -492,7 +492,14 @@
   }
   let showFamilyManager = $state(false);
   let selectedFamilyMemberId = $state('');
-  let newFamilyName = $state('');
+  let familyPanelMode = $state<'add' | 'edit' | 'invite' | ''>('');
+  let familyPanelMemberId = $state('');
+  let familyFormName = $state('');
+  let familyFormEmail = $state('');
+  let familyFormCanView = $state(true);
+  let familyFormCanCreate = $state(false);
+  let familyFormCanUpdate = $state(false);
+  let familyFormCanCancel = $state(false);
   let familyBusy = $state(false);
   let familyError = $state('');
   type FamilyAccessRecord = {
@@ -615,32 +622,115 @@
     familyAccessRecords = (data ?? []) as FamilyAccessRecord[];
   }
 
+  async function deliverFamilyInvitation(
+    familyMemberId: string,
+    email: string,
+    permissions: { can_view: boolean; can_create: boolean; can_update: boolean; can_cancel: boolean }
+  ) {
+    if (!session) throw new Error('Iniciá sesión nuevamente para enviar la invitación.');
+    const response = await fetch('/api/family-invitations', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ family_member_id: familyMemberId, email: email.trim(), ...permissions }),
+    });
+    let result: { error?: string; message?: string } = {};
+    try { result = await response.json() as { error?: string; message?: string }; }
+    catch { throw new Error('El servidor respondió de forma inesperada. Intentá nuevamente.'); }
+    if (!response.ok) throw new Error(result.error || 'No pudimos enviar la invitación.');
+    await loadFamilyAccess(familyMemberId);
+    return result.message || 'Enviamos la invitación por correo.';
+  }
+
+  function openFamilyPanel(mode: 'add' | 'edit' | 'invite', member?: FamilyMember) {
+    familyPanelMode = mode;
+    familyPanelMemberId = member?.id ?? '';
+    familyFormName = member?.display_name ?? '';
+    familyFormEmail = '';
+    familyFormCanView = true;
+    familyFormCanCreate = false;
+    familyFormCanUpdate = false;
+    familyFormCanCancel = false;
+    familyError = '';
+    inviteError = '';
+    if (member) {
+      selectedFamilyMemberId = member.id;
+      selectedInviteFamilyId = member.id;
+      void loadFamilyAccess(member.id);
+    }
+  }
+
+  async function saveFamilyMember(event: SubmitEvent) {
+    event.preventDefault();
+    const ownerUserId = session?.user.id;
+    const displayName = familyFormName.trim();
+    if (!supabase || !ownerUserId || familyBusy || !displayName || displayName.length > 100) return;
+    familyBusy = true;
+    familyError = '';
+    try {
+      let member: FamilyMember;
+      if (familyPanelMode === 'edit') {
+        const current = familyMembers.find((item) => item.id === familyPanelMemberId && item.owner_user_id === ownerUserId);
+        if (!current) throw new Error('No encontramos el familiar que querés editar.');
+        const { data, error } = await supabase.from('family_members')
+          .update({ display_name: displayName })
+          .eq('id', current.id).eq('owner_user_id', ownerUserId)
+          .select('id,owner_user_id,display_name,relationship_label,is_active').single();
+        if (error) throw error;
+        member = data as FamilyMember;
+        familyMembers = familyMembers.map((item) => item.id === member.id ? member : item);
+      } else {
+        const { data, error } = await supabase.from('family_members')
+          .insert({ owner_user_id: ownerUserId, display_name: displayName })
+          .select('id,owner_user_id,display_name,relationship_label,is_active').single();
+        if (error) throw error;
+        member = data as FamilyMember;
+        familyMembers = [...familyMembers, member].sort((a, b) => a.display_name.localeCompare(b.display_name, 'es'));
+      }
+      selectedFamilyMemberId = member.id;
+      selectedInviteFamilyId = member.id;
+      familyPanelMemberId = member.id;
+      if (familyFormEmail.trim()) {
+        try {
+          const sent = await deliverFamilyInvitation(member.id, familyFormEmail, {
+            can_view: familyFormCanView, can_create: familyFormCanCreate,
+            can_update: familyFormCanUpdate, can_cancel: familyFormCanCancel,
+          });
+          agendaNotice = `${familyPanelMode === 'edit' ? 'Actualizamos el familiar.' : 'Agregamos a tu familiar.'} ${sent}`;
+        } catch (error) {
+          familyError = error instanceof Error ? error.message : 'Guardamos el familiar, pero no pudimos enviar la invitación.';
+          agendaNotice = familyPanelMode === 'edit' ? 'Actualizamos los datos del familiar.' : 'Agregamos a tu familiar. Podés invitarlo desde su tarjeta.';
+        }
+      } else {
+        agendaNotice = familyPanelMode === 'edit'
+          ? 'Actualizamos los datos del familiar.'
+          : 'Agregamos a tu familiar. Ya podés asociarlo a un turno o invitarlo.';
+      }
+      familyPanelMode = '';
+      familyFormName = '';
+      familyFormEmail = '';
+    } catch (error) {
+      familyError = error instanceof Error ? error.message : 'No pudimos guardar los datos del familiar. Intentá nuevamente.';
+    } finally {
+      familyBusy = false;
+    }
+  }
+
   async function sendFamilyInvitation(event: SubmitEvent) {
     event.preventDefault();
-    if (!session || inviteBusy || !selectedInviteFamilyId) return;
+    if (!familyPanelMemberId || inviteBusy || !familyFormEmail.trim()) return;
     inviteBusy = true;
     inviteError = '';
     try {
-      const response = await fetch('/api/family-invitations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          family_member_id: selectedInviteFamilyId,
-          email: inviteEmail.trim(),
-          can_view: inviteCanView,
-          can_create: inviteCanCreate,
-          can_update: inviteCanUpdate,
-          can_cancel: inviteCanCancel,
-        }),
+      const message = await deliverFamilyInvitation(familyPanelMemberId, familyFormEmail, {
+        can_view: familyFormCanView, can_create: familyFormCanCreate,
+        can_update: familyFormCanUpdate, can_cancel: familyFormCanCancel,
       });
-      const result = await response.json() as { error?: string; message?: string };
-      if (!response.ok) throw new Error(result.error || 'No pudimos enviar la invitación.');
-      agendaNotice = result.message || 'Enviamos la invitación por correo.';
-      inviteEmail = '';
-      await loadFamilyAccess(selectedInviteFamilyId);
+      agendaNotice = message;
+      familyFormEmail = '';
+      familyPanelMode = '';
     } catch (error) {
       inviteError = error instanceof Error ? error.message : 'No pudimos enviar la invitación. Intentá nuevamente.';
     } finally {
@@ -823,24 +913,6 @@
     }
   }
 
-  async function addFamilyMember(event: SubmitEvent) {
-    event.preventDefault();
-    const ownerUserId = session?.user.id;
-    const displayName = newFamilyName.trim();
-    if (!supabase || !ownerUserId || familyBusy || !displayName || displayName.length > 100) return;
-    familyBusy = true; familyError = '';
-    try {
-      const { data, error } = await supabase.from('family_members')
-        .insert({ owner_user_id: ownerUserId, display_name: displayName })
-        .select('id,owner_user_id,display_name,relationship_label,is_active').single();
-      if (error) throw error;
-      familyMembers = [...familyMembers, data as FamilyMember].sort((a, b) => a.display_name.localeCompare(b.display_name, 'es'));
-      selectedInviteFamilyId = (data as FamilyMember).id;
-      newFamilyName = '';
-      agendaNotice = 'Agregamos a tu familiar. Ya podés asociarlo a un turno.';
-    } catch { familyError = 'No pudimos agregar a este familiar. Revisá el nombre e intentá nuevamente.'; }
-    finally { familyBusy = false; }
-  }
 
   async function removeFamilyMember(member: FamilyMember) {
     const ownerUserId = session?.user.id;
@@ -1778,17 +1850,29 @@
         </section>
 
         <section class="family-section" id="family-section">
-          <div class="section-title-row"><div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div><button class="secondary-button" type="button" onclick={() => { showFamilyManager = !showFamilyManager; familyError = ''; }}>{showFamilyManager ? 'Cerrar administración' : 'Administrar'}</button></div>
+          <div class="section-title-row">
+            <div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div>
+            <button class="primary-button" type="button" onclick={() => openFamilyPanel('add')}>Agregar familiar</button>
+          </div>
           {#if familyMembers.length === 0}
-            <p class="empty-agenda">Todavía no agregaste familiares. Usá «Administrar» para agregar el primero.</p>
+            <p class="empty-agenda">Todavía no agregaste familiares. Usá «Agregar familiar» para crear el primero.</p>
           {:else}
             <div class="family-member-grid">
               {#each familyMembers as member (member.id)}
-                <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
-                  <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
-                  <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · ' + familyPermissionSummary(member) : ''}</small></span>
-                  <span class="family-member-chevron" aria-hidden="true">›</span>
-                </button>
+                <article class="family-member-entry">
+                  <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
+                    <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
+                    <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · ' + familyPermissionSummary(member) : ''}</small></span>
+                    <span class="family-member-chevron" aria-hidden="true">›</span>
+                  </button>
+                  {#if member.owner_user_id === session?.user.id}
+                    <div class="family-member-actions" aria-label={`Acciones para ${member.display_name}`}>
+                      <button type="button" class="secondary-button" onclick={() => openFamilyPanel('edit', member)}>Editar</button>
+                      <button type="button" class="secondary-button" onclick={() => openFamilyPanel('invite', member)}>Invitar</button>
+                      <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(member)}>Eliminar</button>
+                    </div>
+                  {/if}
+                </article>
               {/each}
             </div>
             {#if familyMembers.some((member) => member.id === selectedFamilyMemberId)}
@@ -1814,43 +1898,55 @@
                 {:else}
                   <p class="family-detail-empty">Esta persona compartió sus turnos con vos. Permisos: {familyPermissionSummary(selectedFamilyMember)}. Los turnos compartidos requieren conexión y no se guardan en este dispositivo.</p>
                 {/if}
-                {#if showFamilyManager && selectedFamilyMember.owner_user_id === session?.user.id}
-                  <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(selectedFamilyMember)}>Eliminar familiar</button>
-                {/if}
               </div>
             {/if}
           {/if}
-          {#if showFamilyManager}
+          {#if familyPanelMode === 'add' || familyPanelMode === 'edit'}
             <div class="family-management-panel">
-              <h3>Administrar familiares</h3>
-              <form onsubmit={addFamilyMember}>
-                <label for="family-name">Nombre del familiar</label>
-                <div class="family-add-row"><input id="family-name" bind:value={newFamilyName} maxlength="100" placeholder="Ej. María" required /><button class="primary-button" type="submit" disabled={familyBusy || !newFamilyName.trim()}>{familyBusy ? 'Guardando…' : 'Agregar'}</button></div>
+              <h3>{familyPanelMode === 'edit' ? 'Editar familiar' : 'Agregar familiar'}</h3>
+              <form onsubmit={saveFamilyMember}>
+                <label for="family-profile-name">Nombre del familiar</label>
+                <input id="family-profile-name" bind:value={familyFormName} maxlength="100" placeholder="Ej. María" required />
+                <label for="family-profile-email">Correo para invitar (opcional)</label>
+                <input id="family-profile-email" type="email" bind:value={familyFormEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" />
+                <p class="family-form-hint">Si completás el correo, enviaremos la invitación al guardar el familiar. La persona deberá tener o crear su propia cuenta de Calendia.</p>
+                <fieldset class="family-permissions">
+                  <legend>Permisos de acceso</legend>
+                  <label><input type="checkbox" bind:checked={familyFormCanView} disabled={familyFormCanCreate || familyFormCanUpdate || familyFormCanCancel} /> Ver turnos e historial</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanCreate} onchange={() => { if (familyFormCanCreate) familyFormCanView = true; }} /> Crear turnos</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanUpdate} onchange={() => { if (familyFormCanUpdate) familyFormCanView = true; }} /> Modificar y reprogramar turnos</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanCancel} onchange={() => { if (familyFormCanCancel) familyFormCanView = true; }} /> Cancelar turnos</label>
+                </fieldset>
+                {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
+                <div class="family-form-actions">
+                  <button class="primary-button" type="submit" disabled={familyBusy || !familyFormName.trim()}>{familyBusy ? 'Guardando…' : familyPanelMode === 'edit' ? 'Guardar cambios' : 'Crear familiar'}</button>
+                  <button class="secondary-button" type="button" onclick={() => { familyPanelMode = ''; familyError = ''; }}>Cerrar</button>
+                </div>
               </form>
-              {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
-              {#if familyMembers.some((member) => member.is_active && member.owner_user_id === session?.user.id)}
-                <form class="family-invite-form" onsubmit={sendFamilyInvitation}>
-                  <h3>Compartir acceso con un familiar</h3>
-                  <p>La persona invitada necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
-                  <label for="invite-family-member">Persona cuyos turnos vas a compartir</label>
-                  <select id="invite-family-member" bind:value={selectedInviteFamilyId} onchange={() => { selectedFamilyMemberId = selectedInviteFamilyId; void loadFamilyAccess(selectedInviteFamilyId); }}>
-                    {#each familyMembers.filter((member) => canSelectAppointmentFamily(member)) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
-                  </select>
-                  <label for="invite-family-email">Correo electrónico de la persona invitada</label>
-                  <input id="invite-family-email" type="email" bind:value={inviteEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
-                  <fieldset class="family-permissions">
-                    <legend>Permisos que vas a conceder</legend>
-                    <label><input type="checkbox" bind:checked={inviteCanView} disabled={inviteCanCreate || inviteCanUpdate || inviteCanCancel} /> Ver turnos e historial</label>
-                    <label><input type="checkbox" bind:checked={inviteCanCreate} onchange={() => { if (inviteCanCreate) inviteCanView = true; }} /> Crear turnos</label>
-                    <label><input type="checkbox" bind:checked={inviteCanUpdate} onchange={() => { if (inviteCanUpdate) inviteCanView = true; }} /> Modificar y reprogramar turnos</label>
-                    <label><input type="checkbox" bind:checked={inviteCanCancel} onchange={() => { if (inviteCanCancel) inviteCanView = true; }} /> Cancelar turnos</label>
-                  </fieldset>
-                  {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
-                  <button class="primary-button" type="submit" disabled={inviteBusy || !inviteEmail.trim() || !selectedInviteFamilyId}>{inviteBusy ? 'Enviando…' : 'Enviar invitación'}</button>
-                </form>
-              {/if}
+            </div>
+          {:else if familyPanelMode === 'invite'}
+            <div class="family-management-panel family-invite-panel">
+              <h3>Invitar a {familyMembers.find((member) => member.id === familyPanelMemberId)?.display_name ?? 'un familiar'}</h3>
+              <p>La persona necesita su propia cuenta de Calendia. El enlace vence en 24 horas.</p>
+              <form onsubmit={sendFamilyInvitation}>
+                <label for="family-invite-email">Correo electrónico de la persona invitada</label>
+                <input id="family-invite-email" type="email" bind:value={familyFormEmail} maxlength="320" autocomplete="email" placeholder="persona@correo.com" required />
+                <fieldset class="family-permissions">
+                  <legend>Permisos que vas a conceder</legend>
+                  <label><input type="checkbox" bind:checked={familyFormCanView} disabled={familyFormCanCreate || familyFormCanUpdate || familyFormCanCancel} /> Ver turnos e historial</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanCreate} onchange={() => { if (familyFormCanCreate) familyFormCanView = true; }} /> Crear turnos</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanUpdate} onchange={() => { if (familyFormCanUpdate) familyFormCanView = true; }} /> Modificar y reprogramar turnos</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanCancel} onchange={() => { if (familyFormCanCancel) familyFormCanView = true; }} /> Cancelar turnos</label>
+                </fieldset>
+                {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
+                <div class="family-form-actions">
+                  <button class="primary-button" type="submit" disabled={inviteBusy || !familyFormEmail.trim()}>{inviteBusy ? 'Enviando…' : 'Enviar invitación'}</button>
+                  <button class="secondary-button" type="button" onclick={() => { familyPanelMode = ''; inviteError = ''; }}>Cerrar</button>
+                </div>
+              </form>
             </div>
           {/if}
+          {#if familyError && familyPanelMode === ''}<p class="modal-error" role="alert">{familyError}</p>{/if}
         </section>
 
         <section class="agenda-summary-card" aria-label="Próximos turnos">
