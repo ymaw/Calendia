@@ -515,12 +515,7 @@
     accepted_at: string | null;
     revoked_at: string | null;
   };
-  let inviteEmail = $state('');
   let selectedInviteFamilyId = $state('');
-  let inviteCanView = $state(true);
-  let inviteCanCreate = $state(false);
-  let inviteCanUpdate = $state(false);
-  let inviteCanCancel = $state(false);
   let inviteBusy = $state(false);
   let inviteError = $state('');
   let familyAccessRecords = $state<FamilyAccessRecord[]>([]);
