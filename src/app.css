@@ -1297,3 +1297,97 @@ dialog button,.modal-panel button { font:inherit; }
   .appointment-time-picker .time-picker-column > div { gap:4px; max-height:min(180px,calc(100dvh - 220px)); }
   .appointment-time-picker .time-picker-column button { min-height:35px; font-size:.74rem; }
 }
+
+
+/* Las acciones de familiares forman parte de la propia tarjeta y no agregan otra fila. */
+.family-member-card-wrap { position:relative; min-width:0; }
+.family-member-card-wrap .family-member-card { padding-right:112px; min-height:66px; }
+.family-member-card-wrap .family-member-actions {
+  position:absolute;
+  top:50%;
+  right:9px;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  padding:0;
+  transform:translateY(-50%);
+}
+.family-member-card-wrap .family-icon-action {
+  width:29px;
+  height:29px;
+  border-radius:8px;
+  background:var(--surface);
+}
+.family-member-card-wrap .family-icon-action svg { width:14px; height:14px; }
+.family-member-card-wrap .family-icon-action.invite { background:var(--brand-soft); }
+.family-member-card-wrap .family-icon-action.danger { background:color-mix(in srgb,#B84D55 9%,var(--surface)); }
+@media(max-width:540px) {
+  .family-member-card-wrap .family-member-card { padding-right:106px; }
+  .family-member-card-wrap .family-member-actions { right:7px; gap:3px; }
+  .family-member-card-wrap .family-icon-action { width:27px; height:27px; }
+}
+
+/* Próximos turnos se expande en contexto, sin abrir ni mover el calendario. */
+.upcoming-entry { display:grid; gap:0; min-width:0; }
+.upcoming-entry .upcoming-item[aria-expanded="true"] { border-color:var(--brand); border-radius:12px 12px 0 0; background:var(--brand-soft); }
+.upcoming-expanded-card {
+  margin:0 0 9px;
+  padding:13px;
+  border:1px solid var(--brand);
+  border-top:0;
+  border-radius:0 0 12px 12px;
+  background:var(--surface);
+}
+.upcoming-expanded-card .appointment-details { min-width:0; }
+.appointment-sharing-control {
+  grid-column:1 / -1;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:7px;
+  padding:9px 0 2px;
+  border-top:1px solid var(--border);
+}
+.appointment-sharing-control label { color:var(--muted); font-size:.7rem; font-weight:750; }
+.appointment-sharing-control select {
+  width:auto;
+  min-width:120px;
+  max-width:100%;
+  min-height:32px;
+  padding:5px 25px 5px 9px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:var(--page);
+  color:var(--ink);
+  font:inherit;
+  font-size:.74rem;
+}
+@media(max-width:540px) {
+  .upcoming-expanded-card { padding:10px; }
+  .upcoming-expanded-card.appointment-card { grid-template-columns:minmax(78px,.72fr) minmax(0,1.4fr) minmax(92px,.95fr); gap:6px; }
+  .upcoming-expanded-card .appointment-time-clock,
+  .upcoming-expanded-card .appointment-time-period { font-size:1.35rem !important; }
+  .upcoming-expanded-card .appointment-labels .state-label { white-space:normal; }
+  .appointment-sharing-control { align-items:flex-start; flex-direction:column; }
+  .appointment-sharing-control select { width:100%; }
+}
+
+/* El historial diferencia de un vistazo los tres resultados del turno. */
+.history-status-badge {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:max-content;
+  max-width:100%;
+  padding:4px 8px;
+  border-radius:20px;
+  font-size:.68rem;
+  font-weight:800;
+  line-height:1.2;
+}
+.history-status-badge.completed { color:#28794A; background:color-mix(in srgb,#39945B 13%,var(--surface)); }
+.history-status-badge.cancelled { color:#B84D55; background:color-mix(in srgb,#B84D55 12%,var(--surface)); }
+.history-status-badge.rescheduled { color:#94651A; background:color-mix(in srgb,#D69A2D 15%,var(--surface)); }
+.history-status-badge.pending { color:var(--muted); background:var(--page); }
+.history-item { align-items:center; }
+.history-item > small { white-space:nowrap; }
