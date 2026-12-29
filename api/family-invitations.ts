@@ -96,7 +96,7 @@ export default async function handler(req: any, res: any) {
     crypto.getRandomValues(tokenBytes);
     const token = hex(tokenBytes);
     const tokenHash = new Uint8Array(await crypto.subtle.digest('SHA-256', tokenBytes));
-    const tokenHashHex = `\\x${hex(tokenHash)}`;
+    const tokenHashHex = `\x${hex(tokenHash)}`;
 
     stage = 'invitation_creation';
     const invitationResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/create_family_invitation`, {
