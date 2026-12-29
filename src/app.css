@@ -1145,3 +1145,61 @@ dialog button,.modal-panel button { font:inherit; }
   .family-member-actions .family-remove-button { margin-left:0; }
   .family-form-actions button { flex:1 1 auto; }
 }
+
+
+/* Acciones compactas y accesibles en las tarjetas de familiares. */
+.family-section .section-title-row > .primary-button {
+  min-height:36px;
+  padding:8px 13px;
+  border-radius:10px;
+  font-size:.78rem;
+  line-height:1.1;
+  white-space:nowrap;
+}
+.family-member-actions { display:flex; align-items:center; gap:7px; padding:0 3px 2px; }
+.family-icon-action {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:32px;
+  padding:0;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:var(--surface);
+  color:var(--brand-deep);
+  cursor:pointer;
+}
+.family-icon-action svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.family-icon-action.invite { color:var(--brand); background:var(--brand-soft); }
+.family-icon-action.danger { color:#B84D55; border-color:color-mix(in srgb,#B84D55 35%,var(--border)); background:color-mix(in srgb,#B84D55 8%,var(--surface)); }
+.family-icon-action:disabled { opacity:.45; cursor:not-allowed; }
+.family-member-chevron { transition:transform .16s ease; }
+.family-member-card[aria-expanded="true"] .family-member-chevron { transform:rotate(0deg); }
+
+/* Permisos y accesos en formato compacto: identidad, estado y permisos separados. */
+.family-access-compact { display:grid; gap:7px; padding:10px 0; border-top:1px solid var(--border); }
+.family-access-identity { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+.family-access-identity strong { min-width:0; overflow-wrap:anywhere; font-size:.78rem; }
+.family-access-identity > span { flex:0 0 auto; padding:3px 7px; border-radius:20px; background:var(--page); color:var(--muted); font-size:.65rem; font-weight:750; }
+.family-access-identity > span.accepted { background:color-mix(in srgb,#3D9667 12%,var(--surface)); color:#34865B; }
+.family-access-identity > span.revoked { background:color-mix(in srgb,#B84D55 10%,var(--surface)); color:#B84D55; }
+.family-permission-chips { display:flex; flex-wrap:wrap; gap:5px; }
+.family-permission-chips span { padding:4px 7px; border:1px solid var(--border); border-radius:7px; color:var(--muted); font-size:.66rem; line-height:1.15; }
+.family-access-compact > .text-button { justify-self:start; padding:2px 0; font-size:.7rem; }
+.family-access-compact + .family-access-compact { margin-top:1px; }
+.family-member-detail { gap:9px; }
+.family-member-detail .family-access-list h3 { margin-bottom:2px; }
+
+/* Asociación rápida de quién gestiona un turno, directamente desde Próximos turnos. */
+.upcoming-manager-control { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:0 12px 9px 54px; }
+.upcoming-manager-control label { color:var(--muted); font-size:.68rem; font-weight:750; }
+.upcoming-manager-control select { width:auto; min-width:130px; max-width:100%; min-height:31px; padding:4px 25px 4px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; font-size:.72rem; }
+@media(max-width:540px) {
+  .family-section .section-title-row > .primary-button { min-height:34px; padding:7px 10px; font-size:.72rem; }
+  .family-member-actions { gap:6px; }
+  .family-icon-action { width:32px; height:30px; }
+  .family-access-identity { align-items:flex-start; }
+  .family-access-identity > span { margin-top:1px; }
+  .upcoming-manager-control { padding-left:12px; }
+  .upcoming-manager-control select { flex:1 1 125px; }
+}
