@@ -1314,8 +1314,9 @@
 
   async function assignAppointmentManager(item: Appointment, familyMemberId: string) {
     if (!supabase || !session || savingAppointment || item.owner_user_id !== session.user.id) return;
+    const ownerId = session.user.id;
     const member = familyMemberId
-      ? familyMembers.find((candidate) => candidate.id === familyMemberId && candidate.owner_user_id === session.user.id && candidate.is_active)
+      ? familyMembers.find((candidate) => candidate.id === familyMemberId && candidate.owner_user_id === ownerId && candidate.is_active)
       : null;
     if (familyMemberId && !member) {
       agendaError = 'No encontramos ese familiar activo. Actualizá la agenda e intentá nuevamente.';
