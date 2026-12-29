@@ -227,7 +227,12 @@
       }
     });
 
-    const handleActivity = () => recordActivity();
+    const handleActivity = () => {
+      recordActivity();
+      if (session && selectedFamilyMemberId && familyMembers.some((member) => member.id === selectedFamilyMemberId && member.owner_user_id === session?.user.id)) {
+        void loadFamilyAccess(selectedFamilyMemberId);
+      }
+    };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === 'calendia-last-activity' && event.newValue) {
         lastActivityAt = latestActivityTimestamp(Number(event.newValue), lastActivityAt);
