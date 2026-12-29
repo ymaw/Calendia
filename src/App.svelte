@@ -1889,6 +1889,44 @@
           {/if}
         </section>
 
+        <section class="shared-appointments-section" aria-label="Turnos compartidos contigo">
+          <div class="section-title-row">
+            <div><h2>Turnos compartidos contigo</h2><p>Turnos de otras personas que te dieron acceso para consultar o gestionar.</p></div>
+            <span>${appointments.filter((item) => item.owner_user_id !== session?.user.id && Boolean(item.family_member_id)).length}</span>
+          </div>
+          {@const sharedAppointments = appointments.filter((item) => item.owner_user_id !== session?.user.id && Boolean(item.family_member_id)).sort((a, b) => a.starts_at.localeCompare(b.starts_at))}
+          {#if sharedAppointments.length === 0}
+            <div class="empty-agenda"><strong>Todavía no tenés turnos compartidos</strong><p>Cuando un familiar te comparta un turno, aparecerá en esta sección.</p></div>
+          {:else}
+            <div class="appointment-list">
+              {#each sharedAppointments as item (item.id)}
+                <article class="appointment-card shared-appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
+                  <div class="appointment-time"><strong><span class="appointment-time-clock">{appointmentTimeClock(item.starts_at)}</span><small class="appointment-time-period">{appointmentTimePeriod(item.starts_at)}</small></strong><span class="appointment-time-status">{appointmentStateLabel(item)}</span></div>
+                  <div class="appointment-details">
+                    <h3>{item.title}</h3>
+                    {#if item.category}<span class="appointment-category">{item.category}</span>{/if}
+                    <p>{formatLongDate(dateKey(item.starts_at))}</p>
+                    {#if item.location}<p>{item.location}</p>{/if}
+                    {#if item.notes}<p>{item.notes}</p>{/if}
+                    <small>Compartido por {familyMembers.find((member) => member.id === item.family_member_id)?.display_name ?? 'un familiar'}</small>
+                  </div>
+                  <div class="appointment-labels">
+                    <span class="state-label transport-{item.transport_status}">{item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}</span>
+                    <span class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}">{appointmentStateLabel(item)}</span>
+                  </div>
+                  {#if item.status === 'scheduled' && (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel'))}
+                    <div class="appointment-actions">
+                      {#if canAppointment(item, 'can_update')}<button type="button" onclick={() => openEditAppointment(item)}>Editar</button>{/if}
+                      {#if canAppointment(item, 'can_cancel')}<button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>{/if}
+                    </div>
+                  {/if}
+                </article>
+              {/each}
+            </div>
+          {/if}
+        </section>
+
+
         <section class="family-section" id="family-section">
           <div class="section-title-row">
             <div><h2>Mi familia</h2><p>Organizá turnos de las personas que acompañás.</p></div>
