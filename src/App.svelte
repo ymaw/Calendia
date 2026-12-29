@@ -1918,7 +1918,7 @@
                 <p class="family-member-turn-count">{appointments.filter((appointment) => appointment.family_member_id === selectedFamilyMember.id).length} turnos asociados</p>
                 {#if selectedFamilyMember.owner_user_id === session?.user.id}
                   <div class="family-access-list">
-                    <h3>Permisos y accesos</h3>
+                    <h3>Permisos y accesos</h3><p class="family-access-hint">La confirmación del correo no activa el acceso por sí sola: la persona debe abrir el enlace de Calendia e iniciar sesión con ese mismo correo para aceptar la invitación.</p>
                     {#if familyAccessRecords.length === 0}
                       <p class="family-detail-empty">Todavía no hay invitaciones ni accesos para este familiar.</p>
                     {:else}
@@ -1956,7 +1956,7 @@
                   <legend>Permisos de acceso</legend>
                   <label><input type="checkbox" bind:checked={familyFormCanView} disabled={familyFormCanCreate || familyFormCanUpdate || familyFormCanCancel} /> Ver turnos e historial</label>
                   <label><input type="checkbox" bind:checked={familyFormCanCreate} onchange={() => { if (familyFormCanCreate) familyFormCanView = true; }} /> Crear turnos</label>
-                  <label><input type="checkbox" bind:checked={familyFormCanUpdate} onchange={() => { if (familyFormCanUpdate) familyFormCanView = true; }} /> Modificar y reprogramar turnos</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanUpdate} onchange={() => { if (familyFormCanUpdate) familyFormCanView = true; }} /> Modificar, cambiar estados y reprogramar turnos</label>
                   <label><input type="checkbox" bind:checked={familyFormCanCancel} onchange={() => { if (familyFormCanCancel) familyFormCanView = true; }} /> Cancelar turnos</label>
                 </fieldset>
                 {#if familyError}<p class="modal-error" role="alert">{familyError}</p>{/if}
@@ -1977,7 +1977,7 @@
                   <legend>Permisos que vas a conceder</legend>
                   <label><input type="checkbox" bind:checked={familyFormCanView} disabled={familyFormCanCreate || familyFormCanUpdate || familyFormCanCancel} /> Ver turnos e historial</label>
                   <label><input type="checkbox" bind:checked={familyFormCanCreate} onchange={() => { if (familyFormCanCreate) familyFormCanView = true; }} /> Crear turnos</label>
-                  <label><input type="checkbox" bind:checked={familyFormCanUpdate} onchange={() => { if (familyFormCanUpdate) familyFormCanView = true; }} /> Modificar y reprogramar turnos</label>
+                  <label><input type="checkbox" bind:checked={familyFormCanUpdate} onchange={() => { if (familyFormCanUpdate) familyFormCanView = true; }} /> Modificar y estados turnos</label>
                   <label><input type="checkbox" bind:checked={familyFormCanCancel} onchange={() => { if (familyFormCanCancel) familyFormCanView = true; }} /> Cancelar turnos</label>
                 </fieldset>
                 {#if inviteError}<p class="modal-error" role="alert">{inviteError}</p>{/if}
