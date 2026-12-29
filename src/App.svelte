@@ -1304,6 +1304,43 @@
     agendaNotice = '';
   }
 
+  async function assignAppointmentManager(item: Appointment, familyMemberId: string) {
+    if (!supabase || !session || savingAppointment || item.owner_user_id !== session.user.id) return;
+    const member = familyMemberId
+      ? familyMembers.find((candidate) => candidate.id === familyMemberId && candidate.owner_user_id === session.user.id && candidate.is_active)
+      : null;
+    if (familyMemberId && !member) {
+      agendaError = 'No encontramos ese familiar activo. Actualizá la agenda e intentá nuevamente.';
+      return;
+    }
+    if (item.family_member_id === (member?.id ?? null)) return;
+    savingAppointment = true;
+    agendaError = '';
+    try {
+      const { data, error } = await supabase.from('appointments')
+        .update({ family_member_id: member?.id ?? null })
+        .eq('id', item.id).eq('owner_user_id', session.user.id).eq('version', item.version)
+        .select('id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('El turno cambió desde otro dispositivo. Actualizá la agenda e intentá nuevamente.');
+      const updated = data as Appointment;
+      appointments = appointments.map((appointment) => appointment.id === updated.id ? updated : appointment);
+      await withAccountLock(session.user.id, 'storage', async () => {
+        if (session?.user.id === updated.owner_user_id) await offlineAppointments.saveAppointment(updated.owner_user_id, updated);
+      });
+      agendaNotice = member
+        ? `Ahora ${member.display_name} puede ver y gestionar este turno según los permisos concedidos.`
+        : 'El turno volvió a quedar visible solo para vos.';
+    } catch (error) {
+      agendaError = error instanceof Error && error.message
+        ? error.message
+        : 'No pudimos actualizar quién gestiona este turno. Intentá nuevamente.';
+    } finally {
+      savingAppointment = false;
+    }
+  }
+
   function openEditAppointment(item: Appointment, reschedule = false) {
     if (!canAppointment(item, 'can_update')) {
       agendaError = 'No tenés permiso para modificar este turno.';
@@ -1796,7 +1833,7 @@
               {#each todayAppointments as item (item.id)}
                 <article class="appointment-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
                   <div class="appointment-time"><strong><span class="appointment-time-clock">{appointmentTimeClock(item.starts_at)}</span><small class="appointment-time-period">{appointmentTimePeriod(item.starts_at)}</small></strong><span class="appointment-time-status">{appointmentStateLabel(item)}</span></div>
-                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Para: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                  <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Gestiona: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
                   <div class="appointment-labels">
                     <div class="appointment-label-control">
                       <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={!canAppointment(item, 'can_update')} onclick={() => toggleLabelMenu(item.id, 'transport')}>
@@ -1973,6 +2010,17 @@
                 <span class="upcoming-info"><strong>{item.title}</strong><small>{formatLongDate(dateKey(item.starts_at))} · {formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
                 <span class="upcoming-arrow" aria-hidden="true">›</span>
               </button>
+              {#if item.owner_user_id === session?.user.id && item.status === 'scheduled'}
+                <div class="upcoming-manager-control">
+                  <label for={`upcoming-manager-${item.id}`}>Gestiona este turno</label>
+                  <select id={`upcoming-manager-${item.id}`} value={item.family_member_id ?? ''} disabled={savingAppointment} onchange={(event) => assignAppointmentManager(item, event.currentTarget.value)}>
+                    <option value="">Solo yo</option>
+                    {#each familyMembers.filter((member) => member.owner_user_id === session?.user.id && member.is_active) as member (member.id)}
+                      <option value={member.id}>{member.display_name}</option>
+                    {/each}
+                  </select>
+                </div>
+              {/if}
             {/each}
           {/if}
         </section>
