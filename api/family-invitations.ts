@@ -100,29 +100,48 @@ export default async function handler(req: any, res: any) {
     const tokenHashHex = `\\x${hex(tokenHash)}`;
 
     stage = 'invitation_creation';
-    const invitationResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/create_family_invitation`, {
+    const invitationRpcUrl = `${supabaseUrl}/rest/v1/rpc/create_family_invitation`;
+    const invitationRpcBody = JSON.stringify({
+      p_owner_user_id: user.id,
+      p_family_member_id: familyMemberId,
+      p_invited_email: email,
+      p_token_hash: tokenHashHex,
+      p_can_view: permissions.can_view,
+      p_can_create: permissions.can_create,
+      p_can_update: permissions.can_update,
+      p_can_cancel: permissions.can_cancel,
+    });
+    let invitationResponse = await fetch(invitationRpcUrl, {
       method: 'POST',
       headers: {
-        // The server has already validated the caller's JWT and binds p_owner_user_id
-        // to that verified user. Use the server-only key because the deployed RPC grant
-        // may still be the legacy service_role-only grant.
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: publishableKey,
+        Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        p_owner_user_id: user.id,
-        p_family_member_id: familyMemberId,
-        p_invited_email: email,
-        p_token_hash: tokenHashHex,
-        p_can_view: permissions.can_view,
-        p_can_create: permissions.can_create,
-        p_can_update: permissions.can_update,
-        p_can_cancel: permissions.can_cancel,
-      }),
+      body: invitationRpcBody,
     });
+    let details = '';
     if (!invitationResponse.ok) {
-      const details = await invitationResponse.text();
+      details = await invitationResponse.text();
+      // Older deployed databases grant this narrowly scoped RPC only to service_role.
+      // The caller was authenticated above and p_owner_user_id is taken exclusively
+      // from that verified session, so the server may safely retry with its private key.
+      const permissionDenied = [401, 403].includes(invitationResponse.status)
+        || /permission denied|42501|not authorized/i.test(details);
+      if (permissionDenied) {
+        invitationResponse = await fetch(invitationRpcUrl, {
+          method: 'POST',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: invitationRpcBody,
+        });
+        details = invitationResponse.ok ? '' : await invitationResponse.text();
+      }
+    }
+    if (!invitationResponse.ok) {
       if (details.includes('PGRST202') ||
           details.toLowerCase().includes('could not find the function public.create_family_invitation')) {
         return json(res, 503, {
