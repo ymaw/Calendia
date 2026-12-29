@@ -2226,7 +2226,11 @@
               {:else}
                 <div class="history-list">
                   {#each historyAppointments as item (item.id)}
-                    <div class="history-item"><span>{formatLongDate(dateKey(item.starts_at))}</span><strong>{item.title}</strong><small>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Asistido' : item.rescheduled_at ? 'Reprogramado' : 'Pendiente'}</small></div>
+                    <div class="history-item">
+                      <span>{formatLongDate(dateKey(item.starts_at))}</span>
+                      <strong>{item.title}</strong>
+                      <span class="history-status-badge {item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}">{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Asistido' : item.rescheduled_at ? 'Reprogramado' : 'Pendiente'}</span>
+                    </div>
                   {/each}
                 </div>
               {/if}
