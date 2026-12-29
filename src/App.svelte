@@ -1854,16 +1854,16 @@
             <div class="family-member-grid">
               {#each familyMembers as member (member.id)}
                 <article class="family-member-entry">
-                  <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} onclick={() => { selectedFamilyMemberId = member.id; if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
+                  <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} aria-expanded={selectedFamilyMemberId === member.id} onclick={() => { const closing = selectedFamilyMemberId === member.id; selectedFamilyMemberId = closing ? '' : member.id; if (closing) { familyAccessRecords = []; familyPanelMode = ''; } else if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
                     <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
                     <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · ' + familyPermissionSummary(member) : ''}</small></span>
-                    <span class="family-member-chevron" aria-hidden="true">›</span>
+                    <span class="family-member-chevron" aria-hidden="true">{selectedFamilyMemberId === member.id ? '⌄' : '›'}</span>
                   </button>
                   {#if member.owner_user_id === session?.user.id}
                     <div class="family-member-actions" aria-label={`Acciones para ${member.display_name}`}>
-                      <button type="button" class="secondary-button" onclick={() => openFamilyPanel('edit', member)}>Editar</button>
-                      <button type="button" class="secondary-button" onclick={() => openFamilyPanel('invite', member)}>Invitar</button>
-                      <button type="button" class="text-button family-remove-button" disabled={familyBusy} onclick={() => removeFamilyMember(member)}>Eliminar</button>
+                      <button type="button" class="family-icon-action" aria-label={`Editar ${member.display_name}`} title="Editar familiar" onclick={() => openFamilyPanel('edit', member)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+                      <button type="button" class="family-icon-action invite" aria-label={`Invitar a ${member.display_name}`} title="Invitar" onclick={() => openFamilyPanel('invite', member)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>
+                      <button type="button" class="family-icon-action danger" aria-label={`Eliminar ${member.display_name}`} title="Eliminar familiar" disabled={familyBusy} onclick={() => removeFamilyMember(member)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>
                     </div>
                   {/if}
                 </article>
@@ -1880,10 +1880,16 @@
                     {#if familyAccessRecords.length === 0}
                       <p class="family-detail-empty">Todavía no hay invitaciones ni accesos para este familiar.</p>
                     {:else}
-                      {#each familyAccessRecords as record (record.record_id)}
-                        <article class="family-access-item">
-                          <div><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><small>{record.revoked_at ? 'Acceso revocado' : record.record_kind === 'grant' ? 'Acceso aceptado' : record.accepted_at ? 'Invitación aceptada' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Invitación vencida' : 'Invitación pendiente'}</small></div>
-                          <p>{[record.can_view ? 'Ver turnos e historial' : '', record.can_create ? 'Crear turnos' : '', record.can_update ? 'Modificar y reprogramar' : '', record.can_cancel ? 'Cancelar turnos' : ''].filter(Boolean).join(' · ') || 'Sin permisos asignados'}</p>
+                      {#each familyAccessRecords.filter((record) => !(record.record_kind === 'invitation' && familyAccessRecords.some((grant) => grant.record_kind === 'grant' && grant.member_user_id && grant.member_user_id === record.member_user_id))) as record (record.record_id)}
+                        <article class="family-access-item family-access-compact">
+                          <div class="family-access-identity"><strong>{record.invited_email ?? 'Cuenta familiar vinculada'}</strong><span class:accepted={record.record_kind === 'grant' || Boolean(record.accepted_at)} class:revoked={Boolean(record.revoked_at)}>{record.revoked_at ? 'Revocado' : record.record_kind === 'grant' || record.accepted_at ? 'Acceso aceptado' : record.expires_at && new Date(record.expires_at).getTime() < Date.now() ? 'Vencida' : 'Pendiente'}</span></div>
+                          <div class="family-permission-chips" aria-label="Permisos concedidos">
+                            {#if record.can_view}<span>Ver turnos</span>{/if}
+                            {#if record.can_create}<span>Crear</span>{/if}
+                            {#if record.can_update}<span>Modificar y estados</span>{/if}
+                            {#if record.can_cancel}<span>Cancelar</span>{/if}
+                            {#if !record.can_view && !record.can_create && !record.can_update && !record.can_cancel}<span>Sin permisos</span>{/if}
+                          </div>
                           {#if !record.revoked_at && (record.record_kind === 'grant' || !record.accepted_at)}<button class="text-button" type="button" disabled={inviteBusy} onclick={() => revokeFamilyAccess(record)}>Revocar acceso</button>{/if}
                         </article>
                       {/each}
@@ -1949,7 +1955,7 @@
         </section>
 
         <section class="upcoming-card">
-          <div class="section-title-row"><h2>Lo que viene</h2><span>Fechas siguientes</span></div>
+          <div class="section-title-row"><h2>Próximos turnos</h2><span>Fechas siguientes</span></div>
           {#if upcomingAppointments.length > 0}
             <div class="upcoming-export-actions">
               <button class="secondary-button" type="button" onclick={shareUpcomingAppointments}>Compartir imagen</button>
