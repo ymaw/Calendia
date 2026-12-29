@@ -1130,3 +1130,18 @@ dialog button,.modal-panel button { font:inherit; }
   .appointment-time > strong > .appointment-time-clock { font-size:1.35rem !important; }
   .appointment-time > strong > .appointment-time-period { font-size:1.35rem !important; }
 }
+
+
+/* Acciones familiares visibles en cada tarjeta, sin esconder la invitación al final. */
+.family-member-entry { min-width:0; display:grid; gap:7px; }
+.family-member-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:0 2px 2px; }
+.family-member-actions .secondary-button,.family-member-actions .text-button { min-height:34px; padding:7px 11px; font-size:.75rem; }
+.family-member-actions .family-remove-button { margin-left:auto; }
+.family-form-hint { margin:0; color:var(--muted); font-size:.76rem; line-height:1.45; }
+.family-form-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.family-form-actions button { min-height:42px; }
+@media(max-width:540px) {
+  .family-member-actions { gap:6px; }
+  .family-member-actions .family-remove-button { margin-left:0; }
+  .family-form-actions button { flex:1 1 auto; }
+}
