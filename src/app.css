@@ -1636,3 +1636,23 @@ dialog button,.modal-panel button { font:inherit; }
   width:100%;
   max-width:100%;
 }
+
+
+/* Acceso directo a todos los turnos recibidos por delegación, sin depender del día seleccionado. */
+.shared-appointments-section { display:grid; gap:12px; margin:18px 0; min-width:0; }
+.shared-appointments-section > .section-title-row { align-items:center; }
+.shared-appointments-section > .section-title-row > span {
+  display:grid; place-items:center; flex:0 0 auto; min-width:30px; min-height:30px;
+  padding:0 8px; border-radius:18px; background:var(--brand-soft); color:var(--brand-deep);
+  font-size:.78rem; font-weight:800;
+}
+.shared-appointment-card { min-width:0; }
+.shared-appointment-card .appointment-details > small { display:block; margin-top:5px; color:var(--muted); font-size:.68rem; }
+.shared-appointment-card .appointment-labels { display:flex; flex-wrap:wrap; gap:6px; }
+@media(max-width:540px) {
+  .shared-appointment-card { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .shared-appointment-card .appointment-time,
+  .shared-appointment-card .appointment-details,
+  .shared-appointment-card .appointment-labels,
+  .shared-appointment-card .appointment-actions { grid-column:1; }
+}
