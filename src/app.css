@@ -1205,3 +1205,95 @@ dialog button,.modal-panel button { font:inherit; }
 }
 
 .family-access-hint { margin:0 0 2px; color:var(--muted); font-size:.68rem; line-height:1.4; }
+
+
+/* Selector de hora: panel centrado, legible y sin desbordes en móviles estrechos. */
+.appointment-time-picker {
+  position:fixed;
+  z-index:80;
+  top:50%;
+  left:50%;
+  right:auto;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:11px;
+  width:min(340px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);
+  max-height:calc(100dvh - 36px);
+  padding:14px;
+  overflow:hidden;
+  box-sizing:border-box;
+  border:1px solid var(--border);
+  border-radius:16px;
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:0 18px 55px rgb(0 0 0 / 24%);
+  transform:translate(-50%,-50%);
+}
+.time-picker-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding-bottom:9px;
+  border-bottom:1px solid var(--border);
+}
+.time-picker-heading > div { display:grid; gap:3px; }
+.time-picker-heading span { color:var(--muted); font-size:.62rem; font-weight:800; letter-spacing:.08em; }
+.time-picker-heading strong { color:var(--brand-deep); font-size:1.55rem; line-height:1.1; font-variant-numeric:tabular-nums; }
+.time-picker-close {
+  display:grid;
+  place-items:center;
+  flex:0 0 34px;
+  width:34px;
+  height:34px;
+  min-height:34px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--page);
+  color:var(--ink);
+  font-size:1.35rem;
+  cursor:pointer;
+}
+.time-picker-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; min-width:0; }
+.appointment-time-picker .time-picker-column { display:grid; grid-template-rows:auto minmax(0,1fr); gap:7px; min-width:0; }
+.appointment-time-picker .time-picker-column > strong { color:var(--muted); font-size:.7rem; text-align:left; }
+.appointment-time-picker .time-picker-column > div {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:5px;
+  max-height:190px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:2px;
+  scrollbar-width:thin;
+}
+.appointment-time-picker .time-picker-column button {
+  display:grid;
+  place-items:center;
+  min-width:0;
+  min-height:37px;
+  padding:5px 1px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  background:var(--page);
+  color:var(--ink);
+  font:inherit;
+  font-size:.78rem;
+  font-variant-numeric:tabular-nums;
+  cursor:pointer;
+}
+.appointment-time-picker .time-picker-column button:hover { border-color:var(--brand); background:var(--brand-soft); }
+.appointment-time-picker .time-picker-column button.selected {
+  border-color:var(--brand);
+  background:var(--brand);
+  color:#fff;
+  font-weight:800;
+}
+.time-picker-help { margin:0; color:var(--muted); font-size:.68rem; line-height:1.35; }
+@media(max-width:380px) {
+  .appointment-time-picker { width:calc(100vw - 24px); max-width:calc(100vw - 24px); padding:12px; gap:9px; }
+  .appointment-time-picker .time-picker-columns { gap:9px; }
+  .appointment-time-picker .time-picker-column > div { gap:4px; max-height:min(180px,calc(100dvh - 220px)); }
+  .appointment-time-picker .time-picker-column button { min-height:35px; font-size:.74rem; }
+}
