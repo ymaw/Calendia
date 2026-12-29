@@ -1391,3 +1391,157 @@ dialog button,.modal-panel button { font:inherit; }
 .history-status-badge.pending { color:var(--muted); background:var(--page); }
 .history-item { align-items:center; }
 .history-item > small { white-space:nowrap; }
+
+
+/* Acciones dentro de la tarjeta, en el espacio anterior a la flecha. */
+.family-member-card-wrap .family-member-card {
+  padding-right:148px;
+}
+.family-member-card-wrap .family-member-actions {
+  right:38px;
+  gap:4px;
+}
+.family-member-card-wrap .family-member-chevron {
+  position:absolute;
+  top:50%;
+  right:10px;
+  width:18px;
+  transform:translateY(-50%);
+  pointer-events:none;
+}
+.family-member-card-wrap .family-icon-action {
+  width:27px;
+  height:27px;
+}
+@media(max-width:540px) {
+  .family-member-card-wrap .family-member-card { padding-right:142px; }
+  .family-member-card-wrap .family-member-actions { right:35px; gap:3px; }
+  .family-member-card-wrap .family-member-chevron { right:8px; }
+  .family-member-card-wrap .family-icon-action { width:26px; height:26px; }
+}
+
+/* La tarjeta expandida usa dos columnas de contenido y una fila completa para etiquetas y acciones.
+   Evita la tercera columna rígida del diseño general, que comprimía el contenido en móvil. */
+.upcoming-expanded-card.appointment-card {
+  display:grid;
+  grid-template-columns:minmax(88px,.72fr) minmax(0,1.8fr);
+  grid-template-rows:auto auto auto;
+  align-items:start;
+  gap:12px 14px;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+  overflow:visible;
+}
+.upcoming-expanded-card .appointment-time {
+  grid-column:1;
+  grid-row:1;
+  min-width:0;
+  align-self:center;
+}
+.upcoming-expanded-card .appointment-time > strong {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:3px;
+  min-width:0;
+}
+.upcoming-expanded-card .appointment-time-clock,
+.upcoming-expanded-card .appointment-time-period {
+  font-size:clamp(1.35rem,5vw,1.8rem) !important;
+  line-height:1.05;
+}
+.upcoming-expanded-card .appointment-time-status {
+  font-size:.68rem;
+  line-height:1.3;
+  white-space:normal;
+}
+.upcoming-expanded-card .appointment-details {
+  grid-column:2;
+  grid-row:1;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.upcoming-expanded-card .appointment-details h3 {
+  overflow-wrap:anywhere;
+  line-height:1.25;
+}
+.upcoming-expanded-card .appointment-labels {
+  grid-column:1 / -1;
+  grid-row:2;
+  display:flex;
+  flex-direction:row;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  justify-self:stretch;
+  gap:7px;
+  width:100%;
+  min-width:0;
+}
+.upcoming-expanded-card .appointment-label-control {
+  display:inline-flex;
+  width:auto;
+  max-width:100%;
+  min-width:0;
+}
+.upcoming-expanded-card .appointment-labels .state-label {
+  width:auto;
+  max-width:100%;
+  min-height:30px;
+  padding:6px 9px;
+  font-size:.68rem;
+  line-height:1.2;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.upcoming-expanded-card .appointment-labels .label-menu {
+  z-index:20;
+  left:0;
+  right:auto;
+  max-width:min(260px,calc(100vw - 48px));
+}
+.upcoming-expanded-card .appointment-sharing-control,
+.upcoming-expanded-card .appointment-actions {
+  grid-column:1 / -1;
+  grid-row:auto;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+.upcoming-expanded-card .appointment-actions {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:8px;
+  margin:0;
+  padding-top:9px;
+}
+@media(max-width:540px) {
+  .upcoming-expanded-card.appointment-card {
+    grid-template-columns:minmax(82px,.68fr) minmax(0,1.5fr);
+    gap:10px 9px;
+    padding:12px;
+  }
+  .upcoming-expanded-card .appointment-time-clock,
+  .upcoming-expanded-card .appointment-time-period {
+    font-size:1.35rem !important;
+  }
+  .upcoming-expanded-card .appointment-labels {
+    align-items:flex-start;
+    gap:6px;
+  }
+  .upcoming-expanded-card .appointment-labels .state-label {
+    font-size:.65rem;
+    padding:6px 8px;
+  }
+}
+@media(max-width:360px) {
+  .upcoming-expanded-card.appointment-card {
+    grid-template-columns:minmax(74px,.62fr) minmax(0,1.5fr);
+    gap:9px 7px;
+    padding:10px;
+  }
+  .upcoming-expanded-card .appointment-time-clock,
+  .upcoming-expanded-card .appointment-time-period { font-size:1.22rem !important; }
+}
