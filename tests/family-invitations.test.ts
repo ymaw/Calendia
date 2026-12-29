@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/family-invitations.ts';
 
-test('crea la invitación con el JWT del titular y sin una clave service_role', async () => {
+test('crea la invitación con credenciales de servidor después de validar al titular', async () => {
   const previousFetch = globalThis.fetch;
   const previousEnv = {
     SUPABASE_URL: process.env.SUPABASE_URL,
@@ -18,12 +18,12 @@ test('crea la invitación con el JWT del titular y sin una clave service_role', 
   Object.assign(process.env, {
     SUPABASE_URL: 'https://example.supabase.co',
     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+    SUPABASE_SERVICE_ROLE_KEY: 'server_only_service_role_test',
     BREVO_API_KEY: 'brevo_test_key',
     BREVO_SENDER_EMAIL: 'calendia@example.com',
     BREVO_SENDER_NAME: 'Calendia',
     APP_BASE_URL: 'https://calendiapp.example'
   });
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -70,9 +70,8 @@ test('crea la invitación con el JWT del titular y sin una clave service_role', 
     assert.equal(response.statusCode, 200);
     assert.equal(calls.length, 3);
     const rpcHeaders = calls[1].init?.headers as Record<string, string>;
-    assert.equal(rpcHeaders.apikey, 'sb_publishable_test');
-    assert.equal(rpcHeaders.Authorization, 'Bearer owner-access-token');
-    assert.equal(rpcHeaders.Authorization.includes('service_role'), false);
+    assert.equal(rpcHeaders.apikey, 'server_only_service_role_test');
+    assert.equal(rpcHeaders.Authorization, 'Bearer server_only_service_role_test');
     const rpcBody = JSON.parse(String(calls[1].init?.body)) as { p_token_hash: string };
     assert.match(rpcBody.p_token_hash, /^\\x[0-9a-f]{64}$/);
     assert.equal(calls[2].url, 'https://api.brevo.com/v3/smtp/email');
