@@ -1114,6 +1114,11 @@
       .filter((item) => dateKey(item.starts_at) === selectedDate)
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   );
+  let sharedAppointments = $derived(
+    appointments
+      .filter((item) => item.owner_user_id !== session?.user.id && Boolean(item.family_member_id))
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+  );
   let upcomingAppointments = $derived(
     appointments
       .filter((item) => item.status === 'scheduled' && dateKey(item.starts_at) > todayDate)
@@ -1894,7 +1899,6 @@
             <div><h2>Turnos compartidos contigo</h2><p>Turnos de otras personas que te dieron acceso para consultar o gestionar.</p></div>
             <span>${appointments.filter((item) => item.owner_user_id !== session?.user.id && Boolean(item.family_member_id)).length}</span>
           </div>
-          {@const sharedAppointments = appointments.filter((item) => item.owner_user_id !== session?.user.id && Boolean(item.family_member_id)).sort((a, b) => a.starts_at.localeCompare(b.starts_at))}
           {#if sharedAppointments.length === 0}
             <div class="empty-agenda"><strong>Todavía no tenés turnos compartidos</strong><p>Cuando un familiar te comparta un turno, aparecerá en esta sección.</p></div>
           {:else}
