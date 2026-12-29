@@ -535,6 +535,8 @@
   let agendaNotice = $state('');
   let visibleMonth = $state(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   let selectedDate = $state(toDateInput(new Date()));
+  let hasExplicitlySelectedDate = $state(false);
+  let expandedUpcomingAppointmentId = $state<string | null>(null);
   let showAppointmentForm = $state(false);
   let editingAppointmentId = $state<string | null>(null);
   let isReschedulingAppointment = $state(false);
@@ -1288,6 +1290,7 @@
 
   function selectCalendarDate(date: string) {
     selectedDate = date;
+    hasExplicitlySelectedDate = true;
     const parsed = new Date(`${date}T12:00:00`);
     if (parsed.getMonth() !== visibleMonth.getMonth() || parsed.getFullYear() !== visibleMonth.getFullYear()) {
       visibleMonth = new Date(parsed.getFullYear(), parsed.getMonth(), 1);
@@ -1896,18 +1899,20 @@
             <div class="family-member-grid">
               {#each familyMembers as member (member.id)}
                 <article class="family-member-entry">
-                  <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} aria-expanded={selectedFamilyMemberId === member.id} onclick={() => { const closing = selectedFamilyMemberId === member.id; selectedFamilyMemberId = closing ? '' : member.id; if (closing) { familyAccessRecords = []; familyPanelMode = ''; } else if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
-                    <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
-                    <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · ' + familyPermissionSummary(member) : ''}</small></span>
-                    <span class="family-member-chevron" aria-hidden="true">{selectedFamilyMemberId === member.id ? '⌄' : '›'}</span>
-                  </button>
-                  {#if member.owner_user_id === session?.user.id}
-                    <div class="family-member-actions" aria-label={`Acciones para ${member.display_name}`}>
-                      <button type="button" class="family-icon-action" aria-label={`Editar ${member.display_name}`} title="Editar familiar" onclick={() => openFamilyPanel('edit', member)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
-                      <button type="button" class="family-icon-action invite" aria-label={`Invitar a ${member.display_name}`} title="Invitar" onclick={() => openFamilyPanel('invite', member)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>
-                      <button type="button" class="family-icon-action danger" aria-label={`Eliminar ${member.display_name}`} title="Eliminar familiar" disabled={familyBusy} onclick={() => removeFamilyMember(member)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>
-                    </div>
-                  {/if}
+                  <div class="family-member-card-wrap">
+                    <button type="button" class="family-member-card" class:active={selectedFamilyMemberId === member.id} aria-pressed={selectedFamilyMemberId === member.id} aria-expanded={selectedFamilyMemberId === member.id} onclick={() => { const closing = selectedFamilyMemberId === member.id; selectedFamilyMemberId = closing ? '' : member.id; if (closing) { familyAccessRecords = []; familyPanelMode = ''; } else if (member.owner_user_id === session?.user.id) { selectedInviteFamilyId = member.id; inviteError = ''; void loadFamilyAccess(member.id); } else { familyAccessRecords = []; } }}>
+                      <span class="family-member-avatar" aria-hidden="true">{member.display_name.trim().charAt(0).toLocaleUpperCase()}</span>
+                      <span class="family-member-card-copy"><strong>{member.display_name}</strong><small>{member.relationship_label || 'Familiar'} · {member.is_active ? 'Activo' : 'Archivado'}{member.owner_user_id !== session?.user.id ? ' · ' + familyPermissionSummary(member) : ''}</small></span>
+                      <span class="family-member-chevron" aria-hidden="true">{selectedFamilyMemberId === member.id ? '⌄' : '›'}</span>
+                    </button>
+                    {#if member.owner_user_id === session?.user.id}
+                      <div class="family-member-actions" aria-label={`Acciones para ${member.display_name}`}>
+                        <button type="button" class="family-icon-action" aria-label={`Editar ${member.display_name}`} title="Editar familiar" onclick={() => openFamilyPanel('edit', member)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+                        <button type="button" class="family-icon-action invite" aria-label={`Invitar a ${member.display_name}`} title="Invitar" onclick={() => openFamilyPanel('invite', member)}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>
+                        <button type="button" class="family-icon-action danger" aria-label={`Eliminar ${member.display_name}`} title="Eliminar familiar" disabled={familyBusy} onclick={() => removeFamilyMember(member)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>
+                      </div>
+                    {/if}
+                  </div>
                 </article>
               {/each}
             </div>
@@ -2010,22 +2015,56 @@
             <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>No hay turnos próximos</strong><p>Cuando agendes uno, lo vas a encontrar acá.</p></div>
           {:else}
             {#each upcomingAppointments.slice(0, 3) as item (item.id)}
-              <button class="upcoming-item" type="button" onclick={() => { selectCalendarDate(dateKey(item.starts_at)); showCalendar = true; }}>
-                <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
-                <span class="upcoming-info"><strong>{item.title}</strong><small>{formatLongDate(dateKey(item.starts_at))} · {formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
-                <span class="upcoming-arrow" aria-hidden="true">›</span>
-              </button>
-              {#if item.owner_user_id === session?.user.id && item.status === 'scheduled'}
-                <div class="upcoming-manager-control">
-                  <label for={`upcoming-manager-${item.id}`}>Gestiona este turno</label>
-                  <select id={`upcoming-manager-${item.id}`} value={item.family_member_id ?? ''} disabled={savingAppointment} onchange={(event) => assignAppointmentManager(item, event.currentTarget.value)}>
-                    <option value="">Solo yo</option>
-                    {#each familyMembers.filter((member) => member.owner_user_id === session?.user.id && member.is_active) as member (member.id)}
-                      <option value={member.id}>{member.display_name}</option>
-                    {/each}
-                  </select>
-                </div>
-              {/if}
+              <div class="upcoming-entry">
+                <button class="upcoming-item" type="button" aria-expanded={expandedUpcomingAppointmentId === item.id} onclick={() => { expandedUpcomingAppointmentId = expandedUpcomingAppointmentId === item.id ? null : item.id; labelMenuAppointmentId = null; labelMenuKind = null; }}>
+                  <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
+                  <span class="upcoming-info"><strong>{item.title}</strong><small>{formatLongDate(dateKey(item.starts_at))} · {formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
+                  <span class="upcoming-arrow" aria-hidden="true">{expandedUpcomingAppointmentId === item.id ? '⌄' : '›'}</span>
+                </button>
+                {#if expandedUpcomingAppointmentId === item.id}
+                  <article class="appointment-card upcoming-expanded-card" class:cancelled={item.status === 'cancelled'} class:completed={item.status === 'completed'}>
+                    <div class="appointment-time"><strong><span class="appointment-time-clock">{appointmentTimeClock(item.starts_at)}</span><small class="appointment-time-period">{appointmentTimePeriod(item.starts_at)}</small></strong><span class="appointment-time-status">{appointmentStateLabel(item)}</span></div>
+                    <div class="appointment-details"><h3>{item.title}</h3>{#if item.category}<span class="appointment-category">{item.category}</span>{/if}{#if item.location}<p>{item.location}</p>{/if}{#if item.family_member_id && familyMemberName(item.family_member_id)}<p>Compartido con: {familyMemberName(item.family_member_id)}</p>{/if}{#if item.notes}<p>{item.notes}</p>{/if}</div>
+                    <div class="appointment-labels">
+                      <div class="appointment-label-control">
+                        <button type="button" class="state-label transport-{item.transport_status}" aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'transport'} disabled={!canAppointment(item, 'can_update')} onclick={() => toggleLabelMenu(item.id, 'transport')}>{item.transport_status === 'requested' ? '🚐 Solicitado' : item.transport_status === 'approved' ? '🚐 Aprobado' : '🚫 Sin traslado'}</button>
+                        {#if canAppointment(item, 'can_update') && labelMenuAppointmentId === item.id && labelMenuKind === 'transport'}
+                          <div class="label-menu" role="group" aria-label="Estado del traslado">
+                            <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'none' })}>Sin traslado</button>
+                            <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'requested' })}>Traslado solicitado</button>
+                            <button type="button" onclick={() => updateAppointmentLabels(item, { transport_status: 'approved' })}>Traslado aprobado</button>
+                          </div>
+                        {/if}
+                      </div>
+                      <div class="appointment-label-control">
+                        <button type="button" class="state-label appointment-state-{item.status === 'cancelled' ? 'cancelled' : item.status === 'completed' ? 'completed' : item.rescheduled_at ? 'rescheduled' : 'pending'}" disabled={item.status === 'cancelled' || (!canAppointment(item, 'can_update') && !canAppointment(item, 'can_cancel'))} aria-expanded={labelMenuAppointmentId === item.id && labelMenuKind === 'state'} onclick={() => toggleLabelMenu(item.id, 'state')}>{appointmentStateLabel(item)}</button>
+                        {#if (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel')) && labelMenuAppointmentId === item.id && labelMenuKind === 'state'}
+                          <div class="label-menu" role="group" aria-label="Estado del turno">
+                            {#if item.status === 'scheduled'}
+                              {#if canAppointment(item, 'can_update')}<button type="button" onclick={() => chooseAppointmentState(item, 'completed')}>Turno asistido</button><button type="button" onclick={() => chooseAppointmentState(item, 'reschedule')}>Reprogramar</button>{/if}
+                              {#if canAppointment(item, 'can_cancel')}<button type="button" class="cancel-action" onclick={() => chooseAppointmentState(item, 'cancel')}>Cancelar turno</button>{/if}
+                            {:else if item.status === 'completed' && canAppointment(item, 'can_update')}
+                              <button type="button" onclick={() => chooseAppointmentState(item, 'pending')}>Volver a pendiente</button>
+                            {/if}
+                          </div>
+                        {/if}
+                      </div>
+                    </div>
+                    {#if item.owner_user_id === session?.user.id && item.status === 'scheduled' && familyMembers.some((member) => member.owner_user_id === session?.user.id && member.is_active)}
+                      <div class="appointment-sharing-control">
+                        <label for={`upcoming-share-${item.id}`}>Compartir gestión con</label>
+                        <select id={`upcoming-share-${item.id}`} value={item.family_member_id ?? ''} disabled={savingAppointment} onchange={(event) => assignAppointmentManager(item, event.currentTarget.value)}>
+                          <option value="">Nadie por ahora</option>
+                          {#each familyMembers.filter((member) => member.owner_user_id === session?.user.id && member.is_active) as member (member.id)}<option value={member.id}>{member.display_name}</option>{/each}
+                        </select>
+                      </div>
+                    {/if}
+                    {#if item.status === 'scheduled' && (canAppointment(item, 'can_update') || canAppointment(item, 'can_cancel'))}
+                      <div class="appointment-actions">{#if canAppointment(item, 'can_update')}<button type="button" onclick={() => openEditAppointment(item)}>Editar</button>{/if}{#if canAppointment(item, 'can_cancel')}<button type="button" class="cancel-action" onclick={() => cancelAppointment(item)}>Cancelar</button>{/if}</div>
+                    {/if}
+                  </article>
+                {/if}
+              </div>
             {/each}
           {/if}
         </section>
@@ -2090,7 +2129,7 @@
           {/if}
         </section>
 
-        {#if selectedDate !== todayDate}
+        {#if hasExplicitlySelectedDate}
           <section class="day-appointments selected-date-appointments">
             <div class="day-heading">
               <div><p class="eyebrow">FECHA SELECCIONADA</p><h2>{formatLongDate(selectedDate)}</h2></div>
@@ -2187,7 +2226,7 @@
               {:else}
                 <div class="history-list">
                   {#each historyAppointments as item (item.id)}
-                    <div class="history-item"><span>{formatLongDate(dateKey(item.starts_at))}</span><strong>{item.title}</strong><small>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Realizado' : 'Pendiente'}</small></div>
+                    <div class="history-item"><span>{formatLongDate(dateKey(item.starts_at))}</span><strong>{item.title}</strong><small>{item.status === 'cancelled' ? 'Cancelado' : item.status === 'completed' ? 'Asistido' : item.rescheduled_at ? 'Reprogramado' : 'Pendiente'}</small></div>
                   {/each}
                 </div>
               {/if}
