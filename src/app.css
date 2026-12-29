@@ -1203,3 +1203,5 @@ dialog button,.modal-panel button { font:inherit; }
   .upcoming-manager-control { padding-left:12px; }
   .upcoming-manager-control select { flex:1 1 125px; }
 }
+
+.family-access-hint { margin:0 0 2px; color:var(--muted); font-size:.68rem; line-height:1.4; }
