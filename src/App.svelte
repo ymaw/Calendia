@@ -2278,7 +2278,7 @@
                 <div class="appointment-time-field"><label for="appointment-time">Hora</label><div class="appointment-time-input-row"><input id="appointment-time" type="text" inputmode="numeric" autocomplete="off" placeholder="HH:MM" bind:value={formTime} maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required /><button type="button" class="time-picker-trigger" aria-label="Abrir selector de hora" aria-expanded={showTimePicker} onclick={() => { showAppointmentDatePicker = false; showTimePicker = !showTimePicker; }}>◷</button></div>{#if showTimePicker}
                     <div class="appointment-time-picker" role="group" aria-label="Seleccionar hora">
                       <div class="time-picker-heading">
-                        <div><span>SELECCIONÁ EL HORARIO</span><strong>{/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(formTime) ? formTime : '—:—'}</strong></div>
+                        <div><span>SELECCIONÁ EL HORARIO</span><strong>{formTime || '—:—'}</strong></div>
                         <button type="button" class="time-picker-close" aria-label="Cerrar selector de hora" onclick={() => showTimePicker = false}>×</button>
                       </div>
                       <div class="time-picker-columns">
