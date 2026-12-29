@@ -36,6 +36,8 @@ test('crea la invitación con credenciales de servidor después de validar al ti
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url.endsWith('/rest/v1/rpc/create_family_invitation')) {
+      const rpcCalls = calls.filter((call) => call.url.endsWith('/rest/v1/rpc/create_family_invitation')).length;
+      if (rpcCalls === 1) return new Response('permission denied for function create_family_invitation', { status: 403 });
       return new Response(JSON.stringify('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), { status: 200 });
     }
     if (url === 'https://api.brevo.com/v3/smtp/email') {
@@ -68,13 +70,16 @@ test('crea la invitación con credenciales de servidor después de validar al ti
     }, response);
 
     assert.equal(response.statusCode, 200);
-    assert.equal(calls.length, 3);
-    const rpcHeaders = calls[1].init?.headers as Record<string, string>;
-    assert.equal(rpcHeaders.apikey, 'server_only_service_role_test');
-    assert.equal(rpcHeaders.Authorization, 'Bearer server_only_service_role_test');
-    const rpcBody = JSON.parse(String(calls[1].init?.body)) as { p_token_hash: string };
+    assert.equal(calls.length, 4);
+    const ownerRpcHeaders = calls[1].init?.headers as Record<string, string>;
+    assert.equal(ownerRpcHeaders.apikey, 'sb_publishable_test');
+    assert.equal(ownerRpcHeaders.Authorization, 'Bearer owner-access-token');
+    const serverRpcHeaders = calls[2].init?.headers as Record<string, string>;
+    assert.equal(serverRpcHeaders.apikey, 'server_only_service_role_test');
+    assert.equal(serverRpcHeaders.Authorization, 'Bearer server_only_service_role_test');
+    const rpcBody = JSON.parse(String(calls[2].init?.body)) as { p_token_hash: string };
     assert.match(rpcBody.p_token_hash, /^\\x[0-9a-f]{64}$/);
-    assert.equal(calls[2].url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(calls[3].url, 'https://api.brevo.com/v3/smtp/email');
   } finally {
     globalThis.fetch = previousFetch;
     for (const [key, value] of Object.entries(previousEnv)) {
