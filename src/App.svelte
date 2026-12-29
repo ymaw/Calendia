@@ -2016,7 +2016,7 @@
             <div class="empty-agenda"><span aria-hidden="true">♡</span><strong>No hay turnos próximos</strong><p>Cuando agendes uno, lo vas a encontrar acá.</p></div>
           {:else}
             {#each upcomingAppointments.slice(0, 3) as item (item.id)}
-              <div class="upcoming-entry">
+              <div class="upcoming-entry" class:expanded={expandedUpcomingAppointmentId === item.id}>
                 <button class="upcoming-item" type="button" aria-expanded={expandedUpcomingAppointmentId === item.id} onclick={() => { expandedUpcomingAppointmentId = expandedUpcomingAppointmentId === item.id ? null : item.id; labelMenuAppointmentId = null; labelMenuKind = null; }}>
                   <span class="upcoming-date"><strong>{new Date(item.starts_at).getDate()}</strong><small>{new Intl.DateTimeFormat('es-AR',{month:'short'}).format(new Date(item.starts_at)).replace('.','')}</small></span>
                   <span class="upcoming-info"><strong>{item.title}</strong><small>{formatLongDate(dateKey(item.starts_at))} · {formatAppointmentTime(item.starts_at)}{item.location ? ' · ' + item.location : ''}</small></span>
