@@ -43,12 +43,13 @@ export default async function handler(req: any, res: any) {
   }).process?.env ?? {};
   const supabaseUrl = env.SUPABASE_URL?.replace(/\/$/, '');
   const publishableKey = env.SUPABASE_PUBLISHABLE_KEY;
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
   const brevoApiKey = env.BREVO_API_KEY;
   const senderEmail = env.BREVO_SENDER_EMAIL;
   const senderName = env.BREVO_SENDER_NAME || 'Calendia';
   const appBaseUrl = (env.APP_BASE_URL || (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : '')).replace(/\/$/, '');
 
-  if (!supabaseUrl || !publishableKey || !brevoApiKey || !senderEmail || !appBaseUrl) {
+  if (!supabaseUrl || !publishableKey || !serviceRoleKey || !brevoApiKey || !senderEmail || !appBaseUrl) {
     return json(res, 503, { error: 'El envío de invitaciones todavía no está configurado en el servidor.' });
   }
 
@@ -96,14 +97,17 @@ export default async function handler(req: any, res: any) {
     crypto.getRandomValues(tokenBytes);
     const token = hex(tokenBytes);
     const tokenHash = new Uint8Array(await crypto.subtle.digest('SHA-256', tokenBytes));
-    const tokenHashHex = `\x${hex(tokenHash)}`;
+    const tokenHashHex = `\\x${hex(tokenHash)}`;
 
     stage = 'invitation_creation';
     const invitationResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/create_family_invitation`, {
       method: 'POST',
       headers: {
-        apikey: publishableKey,
-        Authorization: `Bearer ${accessToken}`,
+        // The server has already validated the caller's JWT and binds p_owner_user_id
+        // to that verified user. Use the server-only key because the deployed RPC grant
+        // may still be the legacy service_role-only grant.
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
