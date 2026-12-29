@@ -73,6 +73,8 @@ test('crea la invitación con el JWT del titular y sin una clave service_role', 
     assert.equal(rpcHeaders.apikey, 'sb_publishable_test');
     assert.equal(rpcHeaders.Authorization, 'Bearer owner-access-token');
     assert.equal(rpcHeaders.Authorization.includes('service_role'), false);
+    const rpcBody = JSON.parse(String(calls[1].init?.body)) as { p_token_hash: string };
+    assert.match(rpcBody.p_token_hash, /^\\x[0-9a-f]{64}$/);
     assert.equal(calls[2].url, 'https://api.brevo.com/v3/smtp/email');
   } finally {
     globalThis.fetch = previousFetch;
