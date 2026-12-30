@@ -200,9 +200,25 @@
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : prefersDark ? 'dark' : 'light');
     const invitationHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const invitationToken = new URLSearchParams(window.location.search).get('family_invitation')
+    const invitationTokenFromUrl = new URLSearchParams(window.location.search).get('family_invitation')
       ?? invitationHash.get('family_invitation') ?? '';
-    if (/^[0-9a-f]{64}$/i.test(invitationToken)) pendingFamilyInvitationToken = invitationToken.toLowerCase();
+    try {
+      const storedInvitationToken = sessionStorage.getItem('calendia-pending-family-invitation') ?? '';
+      const invitationToken = /^[0-9a-f]{64}$/i.test(invitationTokenFromUrl)
+        ? invitationTokenFromUrl.toLowerCase()
+        : /^[0-9a-f]{64}$/i.test(storedInvitationToken) ? storedInvitationToken.toLowerCase() : '';
+      if (invitationToken) {
+        pendingFamilyInvitationToken = invitationToken;
+        sessionStorage.setItem('calendia-pending-family-invitation', invitationToken);
+      } else {
+        sessionStorage.removeItem('calendia-pending-family-invitation');
+      }
+    } catch {
+      // Si el almacenamiento de sesión está bloqueado, se conserva el token de la URL.
+      if (/^[0-9a-f]{64}$/i.test(invitationTokenFromUrl)) {
+        pendingFamilyInvitationToken = invitationTokenFromUrl.toLowerCase();
+      }
+    }
     if (!supabase) return;
 
     void supabase.auth.getSession().then(({ data, error }) => {
@@ -775,7 +791,6 @@
   async function acceptPendingFamilyInvitation() {
     if (!supabase || !session || !pendingFamilyInvitationToken || acceptingFamilyInvitation
       || lastInvitationAttemptUserId === session.user.id) return;
-    lastInvitationAttemptUserId = session.user.id;
     acceptingFamilyInvitation = true;
     try {
       const tokenBytes = new Uint8Array(pendingFamilyInvitationToken.match(/.{2}/g)!.map((part) => Number.parseInt(part, 16)));
@@ -783,20 +798,29 @@
       const tokenHash = `\\x${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
       const { data, error } = await supabase.rpc('accept_family_invitation', { p_token_hash: tokenHash });
       if (error || data !== true) {
-        notify('No pudimos aceptar la invitación. Verificá que hayas iniciado sesión con el correo destinatario y que el enlace siga vigente.', 'error');
+        notify(error
+          ? 'No pudimos completar la aceptación por un problema de conexión. El enlace se conservó para que puedas volver a intentarlo.'
+          : 'La invitación no pudo validarse. Comprobá que estés usando la cuenta del correo destinatario y que el enlace siga vigente. Podés volver a intentarlo con el mismo enlace.',
+          'error');
         return;
       }
+      lastInvitationAttemptUserId = session.user.id;
       pendingFamilyInvitationToken = '';
+      try {
+        sessionStorage.removeItem('calendia-pending-family-invitation');
+      } catch {
+        // La aceptación ya quedó confirmada en el servidor.
+      }
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('family_invitation');
       const remainingHash = new URLSearchParams(cleanUrl.hash.replace(/^#/, ''));
       remainingHash.delete('family_invitation');
       cleanUrl.hash = remainingHash.toString();
       window.history.replaceState({}, '', cleanUrl.toString());
-      notify('Aceptaste la invitación. El vínculo quedó registrado; estamos completando la vista de turnos compartidos.', 'success');
+      notify('Invitación aceptada. Estamos actualizando los turnos compartidos.', 'success');
       await loadAppointments();
     } catch {
-      notify('No pudimos validar la invitación. Revisá tu conexión e intentá nuevamente.', 'error');
+      notify('No pudimos validar la invitación por un problema de conexión. El enlace se conservó para que puedas volver a intentarlo.', 'error');
     } finally {
       acceptingFamilyInvitation = false;
     }
