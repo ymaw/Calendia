@@ -234,7 +234,15 @@
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session = nextSession;
-      if (nextSession && pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
+      // Supabase recomienda no ejecutar llamadas async al cliente Auth dentro
+      // de su propio callback: diferimos la aceptación para evitar bloquear el lock.
+      if (nextSession && pendingFamilyInvitationToken) {
+        queueMicrotask(() => {
+          if (session?.user.id === nextSession.user.id && pendingFamilyInvitationToken) {
+            void acceptPendingFamilyInvitation();
+          }
+        });
+      }
       if (nextSession && !keepSessionSignedIn && !hasStoredLastActivity()) recordActivity();
       if (event === 'PASSWORD_RECOVERY') {
         email = nextSession?.user.email ?? email;
@@ -277,7 +285,17 @@
     window.addEventListener('keydown', handleActivity);
     window.addEventListener('touchstart', handleActivity, { passive: true });
     window.addEventListener('scroll', handleActivity, { passive: true });
+    const handleAppResume = () => {
+      if (document.visibilityState !== 'visible' || !session) return;
+      // Si quedó una invitación sin aceptar por un fallo transitorio, reintentamos
+      // al volver a la app. Si ya fue aceptada, sincronizamos permisos y turnos.
+      if (pendingFamilyInvitationToken) void acceptPendingFamilyInvitation();
+      else void loadAppointments();
+    };
     window.addEventListener('focus', handleActivity);
+    window.addEventListener('focus', handleAppResume);
+    window.addEventListener('pageshow', handleAppResume);
+    document.addEventListener('visibilitychange', handleAppResume);
     window.addEventListener('storage', handleStorage);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -294,6 +312,9 @@
       window.removeEventListener('touchstart', handleActivity);
       window.removeEventListener('scroll', handleActivity);
       window.removeEventListener('focus', handleActivity);
+      window.removeEventListener('focus', handleAppResume);
+      window.removeEventListener('pageshow', handleAppResume);
+      document.removeEventListener('visibilitychange', handleAppResume);
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
