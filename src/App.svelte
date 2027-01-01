@@ -1345,6 +1345,7 @@
       appointments = [];
       familyMembers = [];
       myFamilyAccess = [];
+      pendingFamilyInvitations = [];
       familyAccessRecords = [];
       selectedFamilyMemberId = '';
       selectedInviteFamilyId = '';
