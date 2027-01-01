@@ -159,9 +159,10 @@ export default async function handler(req: any, res: any) {
 
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const invitationUrl = new URL('/', appBaseUrl);
-    // Keep the bearer-like one-time token in the URL fragment so it is not sent
-    // to the web server or included in ordinary HTTP referrer headers.
-    invitationUrl.hash = new URLSearchParams({ family_invitation: token }).toString();
+    // Keep the one-time token in a dedicated query parameter. Supabase Auth
+    // may consume URL fragments during PKCE recovery; the query parameter remains
+    // available for Calendia to capture and persist before the user signs in.
+    invitationUrl.searchParams.set('family_invitation', token);
     const dateLabel = new Intl.DateTimeFormat('es-AR', {
       dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires',
     }).format(expiresAt);
