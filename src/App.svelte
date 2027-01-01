@@ -273,6 +273,7 @@
       appointments = appointments.filter((item) => item.owner_user_id === session?.user.id);
       familyMembers = familyMembers.filter((member) => member.owner_user_id === session?.user.id);
       myFamilyAccess = [];
+      pendingFamilyInvitations = [];
       stateHistory = [];
       stateHistoryError = '';
       if (selectedFamilyMemberId && !familyMembers.some((member) => member.id === selectedFamilyMemberId)) {
@@ -487,6 +488,8 @@
     can_cancel: boolean;
   };
   let myFamilyAccess = $state<MyFamilyAccess[]>([]);
+  type PendingFamilyInvitation = { invitation_id: string; family_member_name: string; created_at: string; expires_at: string };
+  let pendingFamilyInvitations = $state<PendingFamilyInvitation[]>([]);
   type FamilyPermission = 'can_view' | 'can_create' | 'can_update' | 'can_cancel';
   function hasFamilyPermission(ownerUserId: string, familyMemberId: string, permission: FamilyPermission): boolean {
     if (ownerUserId === session?.user.id) return true;
@@ -635,6 +638,23 @@
         selectedFamilyMemberId = '';
       }
     }
+  }
+
+  async function loadMyPendingFamilyInvitations() {
+    if (!supabase || !session || !navigator.onLine) {
+      pendingFamilyInvitations = [];
+      return;
+    }
+    const currentUserId = session.user.id;
+    const { data, error } = await supabase.rpc('list_my_pending_family_invitations');
+    if (session?.user.id !== currentUserId) return;
+    if (error) {
+      // La consulta se habilita mediante una migración; si todavía no está
+      // desplegada, la agenda y los turnos compartidos siguen funcionando.
+      pendingFamilyInvitations = [];
+      return;
+    }
+    pendingFamilyInvitations = (data ?? []) as PendingFamilyInvitation[];
   }
 
   async function loadFamilyAccess(familyMemberId: string) {
@@ -1186,6 +1206,7 @@
       appointments = [];
       familyMembers = [];
       myFamilyAccess = [];
+      pendingFamilyInvitations = [];
       familyAccessRecords = [];
       selectedFamilyMemberId = '';
       selectedInviteFamilyId = '';
@@ -1234,6 +1255,7 @@
 
     connectionOnline = true;
     try { await loadFamilyMembers(ownerUserId); } catch { familyError = 'No pudimos cargar la lista de familiares.'; }
+    await loadMyPendingFamilyInvitations();
     try {
       const sync = await syncPendingAppointments(supabase, ownerUserId, () =>
         !sessionEnding && session?.user.id === ownerUserId
@@ -1832,6 +1854,15 @@
             Conectado · agenda sincronizada
           {/if}
         </div>
+
+        {#if pendingFamilyInvitations.length > 0}
+          <section class="agenda-notice" aria-label="Invitaciones familiares pendientes">
+            <strong>Tenés una invitación familiar pendiente.</strong>
+            {#each pendingFamilyInvitations as invitation (invitation.invitation_id)}
+              <p>Te invitaron a compartir los turnos de {invitation.family_member_name}. Para aceptar el acceso, abrí el enlace que recibiste por correo antes de su vencimiento.</p>
+            {/each}
+          </section>
+        {/if}
 
         {#if agendaNotice}
           <div class="agenda-notice" role="status">{agendaNotice}<button type="button" aria-label="Cerrar aviso" onclick={() => agendaNotice = ''}>×</button></div>
