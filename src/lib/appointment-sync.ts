@@ -17,7 +17,7 @@ type AppointmentRow = OfflineAppointment & {
 };
 
 const APPOINTMENT_COLUMNS =
-  'id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,version,cancelled_at';
+  'id,owner_user_id,title,category,starts_at,time_zone,location,notes,status,family_member_id,transport_status,rescheduled_at,version,cancelled_at';
 
 function isNetworkFailure(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
@@ -28,7 +28,7 @@ function isNetworkFailure(error: unknown): boolean {
 function sameAppointmentContent(remote: AppointmentRow, local: AppointmentRow): boolean {
   const fields = [
     'title', 'category', 'starts_at', 'time_zone', 'location',
-    'notes', 'status', 'cancelled_at', 'family_member_id'
+    'notes', 'status', 'cancelled_at', 'family_member_id', 'transport_status', 'rescheduled_at'
   ] as const;
   return fields.every((field) => remote[field] === local[field]);
 }
@@ -124,6 +124,8 @@ async function syncPendingAppointmentsUnlocked(
         notes: payload.notes,
         status: payload.status,
         family_member_id: payload.family_member_id,
+        transport_status: payload.transport_status,
+        rescheduled_at: payload.rescheduled_at,
         cancelled_at: payload.cancelled_at
       };
 

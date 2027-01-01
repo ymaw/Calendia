@@ -30,6 +30,14 @@ site_url = "http://127.0.0.1:5173"
 additional_redirect_urls = ["http://localhost:5173"]
 enable_signup = true
 
+[auth.email.template.confirmation]
+subject = "Confirmá tu correo para comenzar a usar Calendia"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.invite]
+subject = "Te invitaron a compartir turnos en Calendia"
+content_path = "./supabase/templates/invite.html"
+
 [realtime]
 enabled = false
 
